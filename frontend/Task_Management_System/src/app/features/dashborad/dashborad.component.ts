@@ -1,3 +1,5 @@
+import { CommonModule } from '@angular/common';
+import { RouterLink } from '@angular/router';
 import { Component, inject, OnDestroy, OnInit } from '@angular/core';
 import { AuthService } from '../../core/services/auth.service';
 import { TaskSummary } from '../../core/services/task.service';
@@ -9,7 +11,7 @@ import { selectTasks, selectTasksLoading, TaskActions, TaskState } from '../../s
 @Component({
   selector: 'app-dashborad',
   standalone: true,
-  imports: [],
+  imports: [CommonModule, RouterLink],
   templateUrl: './dashborad.component.html',
   styleUrl: './dashborad.component.css'
 })

@@ -30,7 +30,7 @@
                             [class.selected]="form.get('priority')?.value === p.value"
                             [class]="'priority-btn prio-' + p.value.toLowerCase() + (form.get('priority')?.value === p.value ? ' selected' : '')"
                             (click)="form.get('priority')?.setValue(p.value)">
-                            {{ p.icon }} {{ p.label }}
+                            <i [class]="p.icon"></i> {{ p.label }}
                         </button>
                         }
                     </div>

@@ -1,9 +1,8 @@
 import { Injectable, signal } from '@angular/core';
 import { environment } from '../../../environments/environment';
-import { HttpClient } from '@angular/common/http';
+import { HttpClient, HttpErrorResponse } from '@angular/common/http';
 import { Router } from '@angular/router';
-import { catchError, Observable, tap, throwError } from 'rxjs';
-import { ThisReceiver } from '@angular/compiler';
+import { catchError, finalize, Observable, shareReplay, tap, throwError } from 'rxjs';
 
 export interface AuthResponse {
   accessToken: string;
@@ -26,7 +25,8 @@ export class AuthService {
   // Reactive state using Angular signals
   isAdmin = signal<boolean>(this.loadFromStorage()?.role === 'Admin');
   isLoggedIn = signal<boolean>(!!this.loadFromStorage());
-  iobjCurrentUser = signal<AuthResponse|null>(null);
+  iobjCurrentUser = signal<AuthResponse|null>(this.loadFromStorage());
+  private refreshInFlight: Observable<AuthResponse> | null = null;
   constructor(private http:HttpClient,private router:Router) { }
 
 //#region Public Methods
@@ -44,21 +44,37 @@ export class AuthService {
     );
   }
 
+  /** A refresh token works only once, so calls that fail together share one refresh. */
   refreshToken():Observable<AuthResponse> {
-    let lobjCurrentUser: AuthResponse | null = this.iobjCurrentUser();
-    if (!lobjCurrentUser) return throwError(() => new Error("not Logged in"));
-    
-   return this.http.post<AuthResponse>(`${this.baseUrl}/refresh`, {
-      accessToken: lobjCurrentUser.accessToken,
-      resfreshToken: lobjCurrentUser.refreshToken
-    }).pipe(tap(res=>this.setSession(res)));
+    if (this.refreshInFlight) return this.refreshInFlight;
 
+    // Read from storage because another tab may have refreshed the session already
+    const lobjCurrentUser: AuthResponse | null = this.loadFromStorage();
+    if (!lobjCurrentUser) {
+      this.endSession();
+      return throwError(() => new Error("not Logged in"));
+    }
+
+    this.refreshInFlight = this.http.post<AuthResponse>(`${this.baseUrl}/refresh`, {
+      refreshToken: lobjCurrentUser.refreshToken
+    }).pipe(
+      tap(res=>this.setSession(res)),
+      catchError((err: HttpErrorResponse) => {
+        // Only a rejected token ends the session, not a network or server problem
+        if (err.status === 400 || err.status === 401) this.endSession();
+        return throwError(() => err);
+      }),
+      finalize(() => this.refreshInFlight = null),
+      shareReplay(1)
+    );
+    return this.refreshInFlight;
   }
 
   logOut(): void{
-    this.http.post(`${this.baseUrl}/logout`, {}).subscribe();
-    this.clearSession();
-    this.router.navigate(['auth/login']);
+    const refreshToken = this.loadFromStorage()?.refreshToken;
+    // Sign out here even when the server cannot be reached
+    this.http.post(`${this.baseUrl}/logout`, { refreshToken }).subscribe({ error: () => {} });
+    this.endSession();
   }
   
   getAccessToken(): string|null{
@@ -81,6 +97,11 @@ private loadFromStorage(): AuthResponse | null {
   return userData ? JSON.parse(userData) : null;
   }
   
+private endSession(): void {
+  this.clearSession();
+  this.router.navigate(['/auth/login']);
+}
+
 private clearSession() {
   localStorage.removeItem('auth');
   this.iobjCurrentUser.set(null);

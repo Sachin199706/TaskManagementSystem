@@ -1,13 +1,13 @@
 import { Component, inject } from '@angular/core';
 import { AbstractControl, FormBuilder, FormGroup, ReactiveFormsModule, Validators } from '@angular/forms';
 import { AuthService } from '../../core/services/auth.service';
-import { Router } from '@angular/router';
+import { Router, RouterLink } from '@angular/router';
 import { SignalRService } from '../../core/services/signal-r.service';
 
 @Component({
   selector: 'app-register',
   standalone: true,
-  imports: [ReactiveFormsModule],
+  imports: [ReactiveFormsModule, RouterLink],
   templateUrl: './register.component.html',
   styleUrl: './register.component.css'
 })
@@ -41,8 +41,8 @@ export class RegisterComponent {
     const { confirmPassword, ...req } = this.form.value;
 
     this.auth.register(req).subscribe({
-      next: async () => {
-        await this.signalR.connect();
+      next: () => {
+        this.signalR.connect();
         this.router.navigate(['/dashboard']);
       },
       error: (err) => {
