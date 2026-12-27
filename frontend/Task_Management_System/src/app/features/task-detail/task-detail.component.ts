@@ -1,12 +1,15 @@
 import { Component, inject, OnDestroy, OnInit } from '@angular/core';
 import { Store } from '@ngrx/store';
+import { isOverdue } from '../../core/date';
 import { selectSelectedTask, selectTasksLoading, TaskActions } from '../../store/task.store';
 import { CommonModule } from '@angular/common';
 import { ActivatedRoute, Router, RouterModule } from '@angular/router';
-import { Observable } from 'rxjs';
+import { Actions, ofType } from '@ngrx/effects';
+import { Observable, Subject, takeUntil } from 'rxjs';
 import { TaskDetail, TaskService, Comment, ChangeLog } from '../../core/services/task.service';
 import { AuthService } from '../../core/services/auth.service';
 import { FormsModule } from '@angular/forms';
+import { ToastService } from '../../core/services/toast.service';
 import { SignalRService } from '../../core/services/signal-r.service';
 
 @Component({
@@ -22,6 +25,9 @@ export class TaskDetailComponent implements OnInit, OnDestroy {
   private activatedRoute: ActivatedRoute = inject(ActivatedRoute);
   private taskSvc: TaskService = inject(TaskService);
   private signalR: SignalRService = inject(SignalRService);
+  private actions$ = inject(Actions);
+  private toast = inject(ToastService);
+  private destroy$ = new Subject<void>();
 
   auth: AuthService = inject(AuthService);
 
@@ -46,14 +52,38 @@ export class TaskDetailComponent implements OnInit, OnDestroy {
   task$: Observable<TaskDetail | null> = this.store.select(selectSelectedTask);
 
   ngOnInit(): void {
-    this.taskId = +this.activatedRoute.snapshot.paramMap.get('id')!;
-    this.store.dispatch(TaskActions.loadTask({ id: this.taskId }));
+    // Angular keeps this component when a subtask link changes only the id
+    this.activatedRoute.paramMap.pipe(takeUntil(this.destroy$)).subscribe(params => {
+      if (this.taskId) this.leaveGroup();
+      this.openTask(+params.get('id')!);
+    });
+
+    this.task$.pipe(takeUntil(this.destroy$)).subscribe(t => this.subscribed = t?.isSubscribed ?? false);
+
+    this.actions$.pipe(
+      ofType(TaskActions.changeStatusSuccess, TaskActions.updateTaskSuccess), takeUntil(this.destroy$)
+    ).subscribe(() => this.loadHistory());
+  }
+
+  ngOnDestroy(): void {
+    this.destroy$.next();
+    this.destroy$.complete();
+    this.leaveGroup();
+  }
+
+  private openTask(id: number): void {
+    this.taskId = id;
+    this.comments = [];
+    this.history = [];
+    this.newComment = '';
+    this.assigneeId = null;
+    this.store.dispatch(TaskActions.loadTask({ id }));
     this.loadComments();
     this.loadHistory();
-    this.signalR.joinTaskGroup(this.taskId).catch(e => console.warn('SignalR group join failed', e));
-
+    this.signalR.joinTaskGroup(id).catch(e => console.warn('SignalR group join failed', e));
   }
-  ngOnDestroy(): void {
+
+  private leaveGroup(): void {
     this.signalR.leaveTaskGroup(this.taskId).catch(e => console.warn('SignalR leave failed', e));
 
   }
@@ -79,9 +109,7 @@ export class TaskDetailComponent implements OnInit, OnDestroy {
   formatStatus(s: string): string {
     return s.replace(/([A-Z])/g, ' $1').trim();
   }
-  isOverdue(d: string): boolean {
-    return new Date(d) < new Date();
-  }
+  isOverdue = isOverdue;
 
 
   toggleSubscribe(): void {
@@ -116,9 +144,13 @@ export class TaskDetailComponent implements OnInit, OnDestroy {
 
   assignTask(taskId: number): void {
     if (!this.assigneeId) return;
-    this.taskSvc.assign(taskId, this.assigneeId).subscribe(() => {
-      this.store.dispatch(TaskActions.loadTask({ id: taskId }));
-      this.assigneeId = null;
+    this.taskSvc.assign(taskId, this.assigneeId).subscribe({
+      next: task => {
+        this.store.dispatch(TaskActions.updateTaskSuccess({ task }));
+        this.assigneeId = null;
+        this.toast.success('Task assigned.');
+      },
+      error: err => this.toast.error(err.error?.error || 'The task could not be assigned.')
     });
   }
 
@@ -128,7 +160,8 @@ export class TaskDetailComponent implements OnInit, OnDestroy {
       next: (c: Comment) => {
         this.comments = [c, ...this.comments];
         this.newComment = '';
-      }
+      },
+      error: err => this.toast.error(err.error?.error || 'The comment could not be posted.')
     });
   }
   deleteTask(id: number): void {

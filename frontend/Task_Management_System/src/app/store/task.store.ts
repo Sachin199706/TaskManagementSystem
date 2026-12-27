@@ -1,7 +1,8 @@
 import { createAction, createFeatureSelector, createReducer, createSelector, on, props } from "@ngrx/store";
 import { PagedResult, SearchCriteria, TaskDetail, TaskService, TaskSummary } from "../core/services/task.service";
+import { ToastService } from "../core/services/toast.service";
 import { inject, Injectable } from "@angular/core";
-import { catchError, concatMap, map, of, switchMap } from "rxjs";
+import { catchError, concatMap, map, of, switchMap, tap } from "rxjs";
 import { Actions, createEffect, ofType } from '@ngrx/effects';
 
 
@@ -81,7 +82,7 @@ export const taskReducer = createReducer(initialState,
     on(TaskActions.updateTaskSuccess, (s, { task }) => ({
         ...s,
         tasks: s.tasks.map(t => t.id === task.id
-            ? { ...t, title: task.title, priority: task.priority, dueDate: task.dueDate } : t),
+            ? { ...t, title: task.title, priority: task.priority, dueDate: task.dueDate, assigneeId: task.assigneeId } : t),
         selectedTask: s.selectedTask?.id === task.id ? task : s.selectedTask
     })),
 
@@ -139,13 +140,14 @@ export const selectSearchCriteria = createSelector(selectTaskFeature, s => s.sea
 export class TaskEffects {
     private actions$ = inject(Actions);
     private taskSvc = inject(TaskService);
+    private toast = inject(ToastService);
 
     loadTasks$ = createEffect(() => this.actions$.pipe(
         ofType(TaskActions.loadTasks),
         switchMap(({ criteria }) =>
             this.taskSvc.search(criteria).pipe(
                 map(result => TaskActions.loadTasksSuccess({ result })),
-                catchError(err => of(TaskActions.loadTasksFailure({ error: err.message })))
+                catchError(err => of(TaskActions.loadTasksFailure({ error: err.error?.error || err.message })))
             )
         )
     ));
@@ -155,7 +157,7 @@ export class TaskEffects {
         switchMap(({ id }) =>
             this.taskSvc.getById(id).pipe(
                 map(task => TaskActions.loadTaskSuccess({ task })),
-                catchError(err => of(TaskActions.loadTaskFailure({ error: err.message })))
+                catchError(err => of(TaskActions.loadTaskFailure({ error: err.error?.error || err.message })))
             )
         )
     ));
@@ -185,7 +187,7 @@ export class TaskEffects {
         switchMap(({ id, newStatus }) =>
             this.taskSvc.changeStatus(id, newStatus).pipe(
                 map(task => TaskActions.changeStatusSuccess({ task })),
-                catchError(err => of(TaskActions.changeStatusFailure({ error: err.message })))
+                catchError(err => of(TaskActions.changeStatusFailure({ error: err.error?.error || err.message })))
             )
         )
     ));
@@ -195,10 +197,16 @@ export class TaskEffects {
         switchMap(({ id }) =>
             this.taskSvc.delete(id).pipe(
                 map(() => TaskActions.deleteTaskSuccess({ id })),
-                catchError(err => of(TaskActions.loadTasksFailure({ error: err.message })))
+                catchError(err => of(TaskActions.loadTasksFailure({ error: err.error?.error || err.message })))
             )
         )
     ));
+
+    // The task form shows its own create and update errors
+    showError$ = createEffect(() => this.actions$.pipe(
+        ofType(TaskActions.loadTasksFailure, TaskActions.loadTaskFailure, TaskActions.changeStatusFailure),
+        tap(({ error }) => this.toast.error(error))
+    ), { dispatch: false });
 
     // Refresh task when SignalR push received
     refreshOnSignalR$ = createEffect(() => this.actions$.pipe(

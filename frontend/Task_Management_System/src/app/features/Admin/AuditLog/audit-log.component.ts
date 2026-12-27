@@ -23,7 +23,7 @@ export class AuditLogComponent implements OnInit {
   ngOnInit(): void { this.load(); }
 
   load(): void {
-    this.adminSvc.getAuditLogs(this.page, this.pageSize)
+    this.adminSvc.getAuditLogs(this.page, this.pageSize, this.filterType)
       .subscribe(r => this.result = r);
   }
 
@@ -42,7 +42,9 @@ export class AuditLogComponent implements OnInit {
     this.result?.items.forEach(l =>
       rows.push([l.timestamp, String(l.taskId), String(l.userId),
       l.changeType, l.oldValue || '', l.newValue || '']));
-    const csv = rows.map(r => r.join(',')).join('\n');
+    // Quote each value, since titles can hold commas, and stop Excel running one as a formula
+    const cell = (v: string) => `"${v.replace(/^[=+\-@]/, "'$&").replace(/"/g, '""')}"`;
+    const csv = rows.map(r => r.map(cell).join(',')).join('\n');
     const a = document.createElement('a');
     a.href = 'data:text/csv;charset=utf-8,' + encodeURIComponent(csv);
     a.download = 'audit-log.csv';

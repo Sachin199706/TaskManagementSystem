@@ -1,0 +1,67 @@
+using System.Data.Common;
+using System.IdentityModel.Tokens.Jwt;
+using System.Net.Http.Headers;
+using System.Security.Claims;
+using System.Text;
+using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.Data.Sqlite;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.IdentityModel.Tokens;
+using TaskService.Application.Common.Interfaces;
+using TaskService.Infrastructure.Data;
+
+namespace TaskService.IntegrationTests;
+
+/// <summary>Runs the real API on in-memory SQLite. Users 1 to 9 exist, without calling the User service.</summary>
+public class TaskServiceFactory : WebApplicationFactory<Program>
+{
+    private const string Key = "test-only-key-that-is-at-least-32-characters";
+    private readonly DbConnection _connection = new SqliteConnection("DataSource=:memory:");
+
+    protected override void ConfigureWebHost(IWebHostBuilder builder)
+    {
+        builder.UseEnvironment("Testing");
+        builder.UseSetting("Jwt:Key", Key);
+        builder.ConfigureServices(services =>
+        {
+            _connection.Open();
+            services.RemoveAll<DbContextOptions<TaskDbContext>>();
+            services.AddDbContext<TaskDbContext>(o => o.UseSqlite(_connection));
+            services.RemoveAll<IUserDirectory>();
+            services.AddSingleton<IUserDirectory, FakeUserDirectory>();
+        });
+    }
+
+    public async Task InitialiseAsync()
+    {
+        using var scope = Services.CreateScope();
+        await scope.ServiceProvider.GetRequiredService<TaskDbContext>().Database.EnsureCreatedAsync();
+    }
+
+    public HttpClient ClientFor(int userId, string role = "User")
+    {
+        var token = new JwtSecurityToken("TaskManagement", "TaskManagement",
+            [new Claim("sub", userId.ToString()), new Claim("Role", role)],
+            expires: DateTime.UtcNow.AddMinutes(5),
+            signingCredentials: new SigningCredentials(
+                new SymmetricSecurityKey(Encoding.UTF8.GetBytes(Key)), SecurityAlgorithms.HmacSha256));
+        var client = CreateClient();
+        client.DefaultRequestHeaders.Authorization =
+            new AuthenticationHeaderValue("Bearer", new JwtSecurityTokenHandler().WriteToken(token));
+        return client;
+    }
+
+    protected override void Dispose(bool disposing)
+    {
+        base.Dispose(disposing);
+        if (disposing) _connection.Dispose();
+    }
+
+    private class FakeUserDirectory : IUserDirectory
+    {
+        public Task<bool> IsActiveUserAsync(int userId, CancellationToken ct) => Task.FromResult(userId is > 0 and < 10);
+    }
+}

@@ -5,13 +5,14 @@
     </div>
 
     <div class="filter-row">
-        <select class="filter-select" [(ngModel)]="filterType" (change)="load()">
+        <select class="filter-select" [(ngModel)]="filterType" (change)="goTo(1)">
             <option value="">All Changes</option>
             <option value="CREATED">Created</option>
             <option value="UPDATED">Updated</option>
             <option value="STATUS_CHANGED">Status Changed</option>
             <option value="ASSIGNED">Assigned</option>
             <option value="PRIORITY_CHANGED">Priority Changed</option>
+            <option value="DELETED">Deleted</option>
         </select>
         <span class="spacer"></span>
         <span class="export-btn" (click)="exportCsv()">⬇ Export CSV</span>

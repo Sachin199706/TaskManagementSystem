@@ -116,6 +116,22 @@ public class UserServiceTests : IAsyncLifetime
         var user = await Session(await Register("asha"));
         _client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", user.AccessToken);
         Assert.Equal(HttpStatusCode.Forbidden, (await _client.GetAsync("/api/users")).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await _client.DeleteAsync("/api/users/1")).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden,
+            (await _client.PutAsJsonAsync($"/api/users/{user.UserId}/role", new { role = "Admin" })).StatusCode);
+    }
+
+    [Fact]
+    public async Task Signed_in_user_can_look_up_an_active_user_without_private_details()
+    {
+        var user = await Session(await Register("asha"));
+        Assert.Equal(HttpStatusCode.Unauthorized, (await _client.GetAsync($"/api/users/{user.UserId}")).StatusCode);
+
+        _client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", user.AccessToken);
+        var body = await _client.GetStringAsync($"/api/users/{user.UserId}");
+        Assert.Contains("Test User", body);
+        Assert.DoesNotContain("asha@example.com", body);
+        Assert.Equal(HttpStatusCode.NotFound, (await _client.GetAsync("/api/users/99")).StatusCode);
     }
 
     [Fact]
