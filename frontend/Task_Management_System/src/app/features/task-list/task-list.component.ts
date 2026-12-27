@@ -4,6 +4,7 @@ import { FormsModule, ReactiveFormsModule } from '@angular/forms';
 import { debounceTime, Subject, takeUntil } from 'rxjs';
 import { selectTasks, selectTasksLoading, selectTasksPagination, TaskActions } from '../../store/task.store';
 import { Store } from '@ngrx/store';
+import { isOverdue } from '../../core/date';
 import { SignalRService } from '../../core/services/signal-r.service';
 import { RouterLink, RouterModule } from '@angular/router';
 
@@ -65,7 +66,7 @@ export class TaskListComponent implements OnInit, OnDestroy {
     this.searchSubject.next();
   }
 
-  applyFilters(): void {
+  applyFilters(page = 1): void {
     this.store.dispatch(TaskActions.loadTasks({
       criteria: {
         titleContains: this.searchTitle || undefined,
@@ -73,7 +74,7 @@ export class TaskListComponent implements OnInit, OnDestroy {
         priority: this.filterPriority || undefined,
         sortBy: this.sortBy,
         sortDirection: this.sortDir,
-        page: 1, pageSize: 20
+        page, pageSize: 20
       }
     }));
   }
@@ -85,9 +86,7 @@ export class TaskListComponent implements OnInit, OnDestroy {
   }
 
   goToPage(page: number): void {
-    this.store.dispatch(TaskActions.loadTasks({
-      criteria: { page, pageSize: 20, sortBy: this.sortBy, sortDirection: this.sortDir }
-    }));
+    this.applyFilters(page);
   }
 
   openStatusModal(task: any): void { this.statusModalTask = task; }
@@ -106,9 +105,7 @@ export class TaskListComponent implements OnInit, OnDestroy {
     return s.replace(/([A-Z])/g, ' $1').trim();
   }
 
-  isOverdue(dueDate: string): boolean {
-    return new Date(dueDate) < new Date();
-  }
+  isOverdue = isOverdue;
 
 
 }

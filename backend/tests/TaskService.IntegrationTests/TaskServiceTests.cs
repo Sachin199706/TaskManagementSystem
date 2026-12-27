@@ -1,0 +1,210 @@
+using System.Net;
+using System.Net.Http.Json;
+using System.Text.Json.Nodes;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
+using TaskService.Infrastructure.Data;
+
+namespace TaskService.IntegrationTests;
+
+public class TaskServiceTests : IAsyncLifetime
+{
+    private readonly TaskServiceFactory _factory = new();
+    private HttpClient _owner = default!;
+    private HttpClient _other = default!;
+    private HttpClient _admin = default!;
+
+    public async Task InitializeAsync()
+    {
+        await _factory.InitialiseAsync();
+        _owner = _factory.ClientFor(1);
+        _other = _factory.ClientFor(2);
+        _admin = _factory.ClientFor(9, "Admin");
+    }
+
+    public async Task DisposeAsync() => await _factory.DisposeAsync();
+
+    private static object Form(string title, string priority = "Medium", string dueDate = "2099-01-31", string[]? tags = null) =>
+        new { title, description = "", dueDate, priority, tags = tags ?? [] };
+
+    private static async Task<int> Create(HttpClient client, object form, string url = "/api/tasks")
+    {
+        var response = await client.PostAsJsonAsync(url, form);
+        Assert.Equal(HttpStatusCode.Created, response.StatusCode);
+        return (int)(await response.Content.ReadFromJsonAsync<JsonNode>())!["id"]!;
+    }
+
+    private static async Task<JsonNode> Get(HttpClient client, string url) =>
+        (await client.GetFromJsonAsync<JsonNode>(url))!;
+
+    private static Task<HttpResponseMessage> SetStatus(HttpClient client, int id, string newStatus) =>
+        client.PatchAsJsonAsync($"/api/tasks/{id}/status", new { newStatus });
+
+    private static async Task<string[]> Titles(HttpClient client, string query) =>
+        (await Get(client, $"/api/tasks/search?{query}"))["items"]!.AsArray().Select(t => (string)t!["title"]!).ToArray();
+
+    [Fact]
+    public async Task Create_and_read_use_the_values_the_app_expects()
+    {
+        var id = await Create(_owner, Form("Fix login", "High", tags: ["bug"]));
+        var task = await Get(_owner, $"/api/tasks/{id}");
+
+        Assert.Equal("2099-01-31", (string)task["dueDate"]!);
+        Assert.Equal("High", (string)task["priority"]!);
+        Assert.Equal("Todo", (string)task["status"]!);
+        Assert.Equal("bug", (string)task["tags"]![0]!);
+        Assert.Equal(1, (int)task["creatorId"]!);
+    }
+
+    [Theory]
+    [InlineData("", "Low", "2099-01-31")]
+    [InlineData("Title", "Highest", "2099-01-31")]
+    [InlineData("Title", "Low", "soon")]
+    public async Task Bad_input_is_rejected(string title, string priority, string dueDate)
+    {
+        var response = await _owner.PostAsJsonAsync("/api/tasks", Form(title, priority, dueDate));
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task Other_users_cannot_see_or_change_a_task_until_it_is_assigned_to_them()
+    {
+        var id = await Create(_owner, Form("Private"));
+
+        Assert.Equal(HttpStatusCode.Unauthorized, (await _factory.CreateClient().GetAsync($"/api/tasks/{id}")).StatusCode);
+        foreach (var path in new[] { "", "/comments", "/history", "/subtasks" })
+            Assert.Equal(HttpStatusCode.NotFound, (await _other.GetAsync($"/api/tasks/{id}{path}")).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await _other.PutAsJsonAsync($"/api/tasks/{id}", Form("x"))).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await SetStatus(_other, id, "InProgress")).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound,
+            (await _other.PostAsJsonAsync($"/api/tasks/{id}/subtasks", Form("x"))).StatusCode);
+        Assert.Empty(await Titles(_other, ""));
+        Assert.Single(await Titles(_admin, ""));
+
+        (await _owner.PostAsJsonAsync($"/api/tasks/{id}/assign", new { assigneeId = 2 })).EnsureSuccessStatusCode();
+        Assert.Equal(["Private"], await Titles(_other, "assigneeId=2"));
+
+        // Handing it on works, even though user 2 can no longer see it afterwards
+        (await _other.PostAsJsonAsync($"/api/tasks/{id}/assign", new { assigneeId = 3 })).EnsureSuccessStatusCode();
+        Assert.Equal(HttpStatusCode.NotFound, (await _other.GetAsync($"/api/tasks/{id}")).StatusCode);
+    }
+
+    [Fact]
+    public async Task Assigning_to_an_unknown_user_is_rejected()
+    {
+        var id = await Create(_owner, Form("Task"));
+        var response = await _owner.PostAsJsonAsync($"/api/tasks/{id}/assign", new { assigneeId = 50 });
+        Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task Status_follows_the_allowed_steps()
+    {
+        var id = await Create(_owner, Form("Task"));
+        var skipped = await SetStatus(_owner, id, "Completed");
+        Assert.Equal(HttpStatusCode.Conflict, skipped.StatusCode);
+        Assert.Contains("cannot move from Todo to Completed", await skipped.Content.ReadAsStringAsync());
+
+        foreach (var status in new[] { "InProgress", "Review", "Completed", "InProgress", "Cancelled", "Todo" })
+            Assert.Equal(HttpStatusCode.OK, (await SetStatus(_owner, id, status)).StatusCode);
+    }
+
+    [Fact]
+    public async Task Search_filters_sorts_and_pages()
+    {
+        await Create(_owner, Form("Beta 50%", "Low", "2099-01-01"));
+        await Create(_owner, Form("Alpha", "Urgent", "2099-03-01"));
+        await Create(_owner, Form("Gamma", "High", "2099-02-01"));
+
+        Assert.Equal(["Alpha", "Gamma", "Beta 50%"], await Titles(_owner, "sortBy=priority&sortDirection=desc"));
+        Assert.Equal(["Beta 50%", "Gamma", "Alpha"], await Titles(_owner, "sortBy=dueDate&sortDirection=asc"));
+        Assert.Equal(["Alpha", "Beta 50%", "Gamma"], await Titles(_owner, "sortBy=title&sortDirection=asc"));
+        Assert.Equal(["Beta 50%"], await Titles(_owner, "titleContains=0%25"));
+        Assert.Equal(["Gamma"], await Titles(_owner, "priority=High&status=Todo&dueDateFrom=2099-01-15"));
+        Assert.Equal(["Gamma"], await Titles(_owner, "sortBy=title&sortDirection=asc&page=2&pageSize=2"));
+        Assert.Equal(HttpStatusCode.BadRequest, (await _owner.GetAsync("/api/tasks/search?sortBy=password")).StatusCode);
+    }
+
+    [Fact]
+    public async Task Edit_and_status_changes_are_written_to_the_history()
+    {
+        var id = await Create(_owner, Form("Old"));
+        (await _owner.PutAsJsonAsync($"/api/tasks/{id}", Form("New", "Urgent"))).EnsureSuccessStatusCode();
+        (await SetStatus(_owner, id, "InProgress")).EnsureSuccessStatusCode();
+        // Saving without a change adds nothing
+        (await _owner.PutAsJsonAsync($"/api/tasks/{id}", Form("New", "Urgent"))).EnsureSuccessStatusCode();
+
+        var history = (await Get(_owner, $"/api/tasks/{id}/history")).AsArray();
+        Assert.Equal(["STATUS_CHANGED", "PRIORITY_CHANGED", "UPDATED", "CREATED"],
+            history.Select(l => (string)l!["changeType"]!));
+        Assert.Equal("Title: Old", (string)history[2]!["oldValue"]!);
+        Assert.Equal("Title: New", (string)history[2]!["newValue"]!);
+    }
+
+    [Fact]
+    public async Task Comments_and_subscriptions_work()
+    {
+        var id = await Create(_owner, Form("Task"));
+        foreach (var content in new[] { "First", "Second" })
+            (await _owner.PostAsJsonAsync($"/api/tasks/{id}/comments", new { content })).EnsureSuccessStatusCode();
+        Assert.Equal("Second", (string)(await Get(_owner, $"/api/tasks/{id}/comments"))[0]!["content"]!);
+        Assert.Equal(HttpStatusCode.BadRequest,
+            (await _owner.PostAsJsonAsync($"/api/tasks/{id}/comments", new { content = " " })).StatusCode);
+
+        for (var i = 0; i < 2; i++)
+            (await _owner.PostAsJsonAsync($"/api/tasks/{id}/subscribe", new { })).EnsureSuccessStatusCode();
+        Assert.True((bool)(await Get(_owner, $"/api/tasks/{id}"))["isSubscribed"]!);
+        (await _owner.DeleteAsync($"/api/tasks/{id}/subscribe")).EnsureSuccessStatusCode();
+        Assert.False((bool)(await Get(_owner, $"/api/tasks/{id}"))["isSubscribed"]!);
+    }
+
+    [Fact]
+    public async Task Only_an_admin_can_delete_and_the_whole_tree_goes_but_the_log_stays()
+    {
+        var id = await Create(_owner, Form("Parent"));
+        var child = await Create(_owner, Form("Child"), $"/api/tasks/{id}/subtasks");
+        var grandchild = await Create(_owner, Form("Grandchild"), $"/api/tasks/{child}/subtasks");
+        (await _owner.PostAsJsonAsync($"/api/tasks/{child}/comments", new { content = "Hi" })).EnsureSuccessStatusCode();
+        Assert.Equal(1, (int)(await Get(_owner, $"/api/tasks/{id}"))["subtasks"]![0]!["subtaskCount"]!);
+
+        Assert.Equal(HttpStatusCode.Forbidden, (await _owner.DeleteAsync($"/api/tasks/{id}")).StatusCode);
+        Assert.Equal(HttpStatusCode.NoContent, (await _admin.DeleteAsync($"/api/tasks/{id}")).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await _admin.GetAsync($"/api/tasks/{grandchild}")).StatusCode);
+
+        var logs = await Get(_admin, "/api/admin/audit-logs?changeType=DELETED");
+        Assert.Equal(3, (int)logs["total"]!);
+    }
+
+    [Fact]
+    public async Task Metrics_count_open_overdue_tasks_and_are_for_admins_only()
+    {
+        await Create(_owner, Form("Late", "Urgent", "2020-01-01"));
+        var cancelled = await Create(_owner, Form("Late but cancelled", "Urgent", "2020-01-01"));
+        (await SetStatus(_owner, cancelled, "Cancelled")).EnsureSuccessStatusCode();
+
+        Assert.Equal(HttpStatusCode.Forbidden, (await _owner.GetAsync("/api/admin/metrics")).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await _owner.GetAsync("/api/admin/audit-logs")).StatusCode);
+        var metrics = await Get(_admin, "/api/admin/metrics");
+        Assert.Equal(2, (int)metrics["totalTasks"]!);
+        Assert.Equal(1, (int)metrics["cancelledCount"]!);
+        Assert.Equal(1, (int)metrics["overdueCount"]!);
+        Assert.Equal(1, (int)metrics["urgentCount"]!);
+    }
+
+    [Fact]
+    public async Task Second_of_two_simultaneous_edits_is_refused()
+    {
+        var id = await Create(_owner, Form("Task"));
+        using var first = _factory.Services.CreateScope();
+        using var second = _factory.Services.CreateScope();
+        var a = first.ServiceProvider.GetRequiredService<TaskDbContext>();
+        var b = second.ServiceProvider.GetRequiredService<TaskDbContext>();
+        var taskA = await a.Tasks.SingleAsync(t => t.Id == id);
+        var taskB = await b.Tasks.SingleAsync(t => t.Id == id);
+
+        taskA.Assign(2, 1);
+        await a.SaveChangesAsync();
+        taskB.Assign(3, 1);
+        await Assert.ThrowsAsync<DbUpdateConcurrencyException>(() => b.SaveChangesAsync());
+    }
+}

@@ -88,6 +88,7 @@ export interface TaskDetail {
   createdAt: string;
   updatedAt: string;
   tags: string[];
+  isSubscribed: boolean;
   subtasks: TaskSummary[];
 }
 

@@ -11,17 +11,24 @@ public record ChangeRoleRequest(string Role);
 
 [ApiController]
 [Route("api/users")]
-[Authorize(Roles = "Admin")]
+[Authorize]
 public class UsersController(ISender sender) : ControllerBase
 {
     private int CurrentUserId => int.Parse(User.FindFirst(JwtRegisteredClaimNames.Sub)!.Value);
 
     [HttpGet]
+    [Authorize(Roles = "Admin")]
     public async Task<ActionResult<PagedResult<UserDto>>> GetAll(
         CancellationToken ct, int page = 1, int pageSize = 10) =>
         Ok(await sender.Send(new GetUsersQuery(page, pageSize), ct));
 
+    /// <summary>Open to every signed-in user, and to other services, so it leaves out private details.</summary>
+    [HttpGet("{id:int}")]
+    public async Task<ActionResult<UserSummaryDto>> GetById(int id, CancellationToken ct) =>
+        Ok(await sender.Send(new GetActiveUserQuery(id), ct));
+
     [HttpPut("{id:int}/role")]
+    [Authorize(Roles = "Admin")]
     public async Task<IActionResult> ChangeRole(int id, ChangeRoleRequest request, CancellationToken ct)
     {
         await sender.Send(new ChangeUserRoleCommand(id, request.Role, CurrentUserId), ct);
@@ -29,6 +36,7 @@ public class UsersController(ISender sender) : ControllerBase
     }
 
     [HttpDelete("{id:int}")]
+    [Authorize(Roles = "Admin")]
     public async Task<IActionResult> Deactivate(int id, CancellationToken ct)
     {
         await sender.Send(new DeactivateUserCommand(id, CurrentUserId), ct);

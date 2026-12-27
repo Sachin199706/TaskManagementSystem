@@ -3,6 +3,7 @@ import { TestBed } from '@angular/core/testing';
 import { Store } from '@ngrx/store';
 import { appConfig } from '../app.config';
 import { environment } from '../../environments/environment';
+import { ToastService } from '../core/services/toast.service';
 import { selectSelectedTask, selectTasksLoading, TaskActions } from './task.store';
 
 describe('task store', () => {
@@ -38,5 +39,12 @@ describe('task store', () => {
     expect(loading).toBeTrue();
     backend.expectOne(url).flush(null, { status: 404, statusText: 'Not Found' });
     expect(loading).toBeFalse();
+  });
+
+  it('shows the reason when a status change is refused', () => {
+    store.dispatch(TaskActions.changeStatus({ id: 5, newStatus: 'Completed' }));
+    backend.expectOne(`${url}/status`).flush(
+      { error: 'A task cannot move from Todo to Completed.' }, { status: 409, statusText: 'Conflict' });
+    expect(TestBed.inject(ToastService).toasts()[0].message).toBe('A task cannot move from Todo to Completed.');
   });
 });

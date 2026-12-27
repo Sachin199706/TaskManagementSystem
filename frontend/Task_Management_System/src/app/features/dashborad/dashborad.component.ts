@@ -5,6 +5,7 @@ import { AuthService } from '../../core/services/auth.service';
 import { TaskSummary } from '../../core/services/task.service';
 import { Observable, Subject, takeUntil } from 'rxjs';
 import { Store } from '@ngrx/store';
+import { isOverdue } from '../../core/date';
 import { selectTasks, selectTasksLoading, TaskActions, TaskState } from '../../store/task.store';
 
 
@@ -68,9 +69,7 @@ export class DashboradComponent implements OnInit, OnDestroy {
     return s.replace(/([A-Z])/g, ' $1').trim();
   }
 
-  isOverdue(d: string): boolean {
-    return new Date(d) < new Date();
-  }
+  isOverdue = isOverdue;
 
 
 }

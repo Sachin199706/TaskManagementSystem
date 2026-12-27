@@ -15,8 +15,8 @@ export class AdminService {
     return this.http.get<AdminMetrics>(`${this.base}/metrics`);
   }
 
-  getAuditLogs(page = 1, pageSize = 20): Observable<PagedResult<ChangeLog>> {
-    return this.http.get<PagedResult<ChangeLog>>(
-      `${this.base}/audit-logs?page=${page}&pageSize=${pageSize}`);
+  getAuditLogs(page = 1, pageSize = 20, changeType = ''): Observable<PagedResult<ChangeLog>> {
+    const params = { page, pageSize, ...(changeType && { changeType }) };
+    return this.http.get<PagedResult<ChangeLog>>(`${this.base}/audit-logs`, { params });
   }
 }
