@@ -11,6 +11,16 @@ public class GetTaskByIdQueryHandler(ITaskRepository tasks) : IRequestHandler<Ge
         await tasks.ToDetailAsync(await tasks.GetAsync(query.Id, ct), ct);
 }
 
+/// <param name="Today">The date where the user is, which can differ from the server's.</param>
+public record GetMyTaskSummaryQuery(DateOnly? Today) : IRequest<MyTaskSummaryDto>;
+
+public class GetMyTaskSummaryQueryHandler(ITaskRepository tasks)
+    : IRequestHandler<GetMyTaskSummaryQuery, MyTaskSummaryDto>
+{
+    public Task<MyTaskSummaryDto> Handle(GetMyTaskSummaryQuery query, CancellationToken ct) =>
+        tasks.GetMySummaryAsync(query.Today ?? DateOnly.FromDateTime(DateTime.UtcNow), ct);
+}
+
 public record GetSubtasksQuery(int TaskId) : IRequest<List<TaskSummaryDto>>;
 
 public class GetSubtasksQueryHandler(ITaskRepository tasks) : IRequestHandler<GetSubtasksQuery, List<TaskSummaryDto>>

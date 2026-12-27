@@ -119,28 +119,24 @@
     <div class="section">
         <h2>System Health</h2>
         <div class="health-grid">
+            @for (item of health; track item.name) {
             <div class="health-item">
-                <span class="health-icon">🐇</span>
-                <span class="health-label">RabbitMQ</span>
-                <span class="health-status status-ok">Healthy</span>
+                <span class="health-icon">{{ healthIcon(item.name) }}</span>
+                <span class="health-label">{{ item.name }}</span>
+                <span class="health-status" [class]="item.healthy ? 'status-ok' : 'status-down'">
+                    {{ item.healthy ? 'Working' : 'Down' }}
+                </span>
             </div>
+            } @empty {
+            <p class="empty-feed">Checking...</p>
+            }
             <div class="health-item">
                 <span class="health-icon">⚡</span>
-                <span class="health-label">SignalR</span>
+                <span class="health-label">Live updates</span>
                 <span class="health-status"
                     [class]="signalR.connectionState() === 'Connected' ? 'status-ok' : 'status-warn'">
                     {{ signalR.connectionState() }}
                 </span>
-            </div>
-            <div class="health-item">
-                <span class="health-icon">🔴</span>
-                <span class="health-label">Redis</span>
-                <span class="health-status status-ok">Connected</span>
-            </div>
-            <div class="health-item">
-                <span class="health-icon">🗄️</span>
-                <span class="health-label">SQL Server</span>
-                <span class="health-status status-ok">Online</span>
             </div>
         </div>
     </div>

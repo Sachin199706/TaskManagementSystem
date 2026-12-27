@@ -338,6 +338,11 @@
         color: #16a34a;
     }
 
+    .status-down {
+        background: #fef2f2;
+        color: #dc2626;
+    }
+
     .status-warn {
         background: #fefce8;
         color: #ca8a04;

@@ -1,7 +1,7 @@
 import { HttpClient } from '@angular/common/http';
 import { Injectable } from '@angular/core';
 import { Observable } from 'rxjs';
-import { AdminMetrics, ChangeLog, PagedResult } from './task.service';
+import { AdminMetrics, ChangeLog, HealthItem, PagedResult } from './task.service';
 import { environment } from '../../../environments/environment';
 
 @Injectable({
@@ -13,6 +13,10 @@ export class AdminService {
 
   getMetrics(): Observable<AdminMetrics> {
     return this.http.get<AdminMetrics>(`${this.base}/metrics`);
+  }
+
+  getHealth(): Observable<HealthItem[]> {
+    return this.http.get<HealthItem[]>(`${this.base}/health`);
   }
 
   getAuditLogs(page = 1, pageSize = 20, changeType = ''): Observable<PagedResult<ChangeLog>> {

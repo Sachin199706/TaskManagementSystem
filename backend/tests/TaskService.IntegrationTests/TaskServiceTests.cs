@@ -238,4 +238,33 @@ public class TaskServiceTests : IAsyncLifetime
         Assert.Equal(HttpStatusCode.Conflict, (await SetStatus(_owner, id, "Completed")).StatusCode);
         Assert.Single(Announced());
     }
+
+    [Fact]
+    public async Task My_tasks_are_the_ones_I_created_or_am_assigned_to()
+    {
+        var assigned = await Create(_owner, Form("Assigned to admin", dueDate: "2027-02-01"));
+        (await _owner.PostAsJsonAsync($"/api/tasks/{assigned}/assign", new { assigneeId = 9 })).EnsureSuccessStatusCode();
+        (await SetStatus(_owner, assigned, "InProgress")).EnsureSuccessStatusCode();
+        await Create(_admin, Form("Created by admin"));
+        await Create(_owner, Form("Not the admin's"));
+
+        Assert.Equal(["Assigned to admin", "Created by admin"], await Titles(_admin, "mine=true&sortBy=title&sortDirection=asc"));
+        Assert.Equal("{\"total\":2,\"inProgress\":1,\"inReview\":0,\"overdue\":1}",
+            await _admin.GetStringAsync("/api/tasks/my-summary?today=2027-02-02"));
+        Assert.Equal(0, (int)(await Get(_admin, "/api/tasks/my-summary?today=2027-02-01"))["overdue"]!);
+    }
+
+    [Fact]
+    public async Task Health_reports_each_part_and_is_for_admins_only()
+    {
+        Assert.Equal(HttpStatusCode.Forbidden, (await _owner.GetAsync("/api/admin/health")).StatusCode);
+        var health = (await Get(_admin, "/api/admin/health")).AsArray()
+            .ToDictionary(i => (string)i!["name"]!, i => (bool)i!["healthy"]!);
+
+        Assert.True(health["SQL Server"]);
+        Assert.Equal(4, health.Count);
+        Assert.False(health["RabbitMQ"]);
+        Assert.False(health["User service"]);
+        Assert.False(health["Notification service"]);
+    }
 }

@@ -1,6 +1,7 @@
 import { HttpClient, HttpParams } from '@angular/common/http';
 import { Injectable } from '@angular/core';
 import { Observable } from 'rxjs';
+import { localToday } from '../date';
 import { environment } from '../../../environments/environment';
 
 @Injectable({
@@ -21,6 +22,10 @@ export class TaskService {
       if (v !== undefined && v !== null) params = params.set(k, String(v));
     });
     return this.http.get<PagedResult<TaskSummary>>(`${this.base}/search`, { params });
+  }
+
+  getMySummary(): Observable<MyTaskSummary> {
+    return this.http.get<MyTaskSummary>(`${this.base}/my-summary`, { params: { today: localToday() } });
   }
 
   create(req: CreateTaskRequest): Observable<TaskDetail> {
@@ -111,7 +116,20 @@ export interface PagedResult<T> {
   totalPages: number;
 }
 
+export interface MyTaskSummary {
+  total: number;
+  inProgress: number;
+  inReview: number;
+  overdue: number;
+}
+
+export interface HealthItem {
+  name: string;
+  healthy: boolean;
+}
+
 export interface SearchCriteria {
+  mine?: boolean;
   assigneeId?: number;
   creatorId?: number;
   priority?: string;

@@ -27,6 +27,10 @@ public class TaskServiceFactory : WebApplicationFactory<Program>
     {
         builder.UseEnvironment("Testing");
         builder.UseSetting("Jwt:Key", Key);
+        // Addresses where nothing answers, so these always count as stopped
+        builder.UseSetting("Services:UserService", "http://localhost:1");
+        builder.UseSetting("Services:NotificationService", "http://localhost:1");
+        builder.UseSetting("RabbitMQ:Host", "rabbitmq.invalid");
         builder.ConfigureServices(services =>
         {
             _connection.Open();

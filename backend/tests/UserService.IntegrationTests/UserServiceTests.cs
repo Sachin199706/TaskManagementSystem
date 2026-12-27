@@ -88,6 +88,10 @@ public class UserServiceTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task Health_is_open_so_other_services_can_check_it() =>
+        Assert.Equal("Healthy", await _client.GetStringAsync("/health"));
+
+    [Fact]
     public async Task Refresh_token_works_once()
     {
         var first = await Session(await Register("asha"));

@@ -17,6 +17,7 @@ public interface ITaskRepository
     /// <summary>Does not check access again, because handing a task on can take it out of the user's own view.</summary>
     Task<TaskDetailDto> ToDetailAsync(TaskItem task, CancellationToken ct);
     Task<PagedResult<TaskSummaryDto>> SearchAsync(SearchTasksQuery query, CancellationToken ct);
+    Task<MyTaskSummaryDto> GetMySummaryAsync(DateOnly today, CancellationToken ct);
     Task<List<TaskSummaryDto>> GetSubtasksAsync(int parentId, CancellationToken ct);
     void Add(TaskItem task);
 

@@ -22,6 +22,10 @@ public class TasksController(ISender sender) : ControllerBase
     public async Task<ActionResult<PagedResult<TaskSummaryDto>>> Search(
         [FromQuery] SearchTasksQuery query, CancellationToken ct) => Ok(await sender.Send(query, ct));
 
+    [HttpGet("my-summary")]
+    public async Task<ActionResult<MyTaskSummaryDto>> GetMySummary(DateOnly? today, CancellationToken ct) =>
+        Ok(await sender.Send(new GetMyTaskSummaryQuery(today), ct));
+
     [HttpGet("{id:int}")]
     public async Task<ActionResult<TaskDetailDto>> Get(int id, CancellationToken ct) =>
         Ok(await sender.Send(new GetTaskByIdQuery(id), ct));
