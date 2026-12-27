@@ -88,3 +88,5 @@ dotnet test backend/tests/TaskService.IntegrationTests
 dotnet test backend/tests/NotificationService.IntegrationTests
 cd frontend/Task_Management_System; npm test
 ```
+
+GitHub also runs all of these tests on every pull request and on every push to `main`.
