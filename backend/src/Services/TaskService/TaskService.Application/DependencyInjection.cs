@@ -1,6 +1,7 @@
 using FluentValidation;
 using Microsoft.Extensions.DependencyInjection;
 using TaskService.Application.Common.Behaviors;
+using TaskService.Application.Tasks.Events;
 
 namespace TaskService.Application;
 
@@ -15,6 +16,7 @@ public static class DependencyInjection
             cfg.RegisterServicesFromAssembly(assembly);
             cfg.AddOpenBehavior(typeof(ValidationBehavior<,>));
         });
+        services.AddScoped<TaskNotifier>();
         return services;
     }
 }

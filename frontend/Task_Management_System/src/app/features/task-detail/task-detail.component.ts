@@ -5,7 +5,7 @@ import { selectSelectedTask, selectTasksLoading, TaskActions } from '../../store
 import { CommonModule } from '@angular/common';
 import { ActivatedRoute, Router, RouterModule } from '@angular/router';
 import { Actions, ofType } from '@ngrx/effects';
-import { Observable, Subject, takeUntil } from 'rxjs';
+import { EMPTY, catchError, filter, Observable, Subject, switchMap, takeUntil } from 'rxjs';
 import { TaskDetail, TaskService, Comment, ChangeLog } from '../../core/services/task.service';
 import { AuthService } from '../../core/services/auth.service';
 import { FormsModule } from '@angular/forms';
@@ -63,6 +63,17 @@ export class TaskDetailComponent implements OnInit, OnDestroy {
     this.actions$.pipe(
       ofType(TaskActions.changeStatusSuccess, TaskActions.updateTaskSuccess), takeUntil(this.destroy$)
     ).subscribe(() => this.loadHistory());
+
+    // Someone changed the open task. Update it in place, without the loading state.
+    this.signalR.taskChanged$.pipe(
+      filter(id => id === this.taskId),
+      switchMap(id => this.taskSvc.getById(id).pipe(catchError(() => EMPTY))),
+      filter(task => task.id === this.taskId),
+      takeUntil(this.destroy$)
+    ).subscribe(task => {
+      this.store.dispatch(TaskActions.updateTaskSuccess({ task }));
+      this.loadComments();
+    });
   }
 
   ngOnDestroy(): void {
@@ -80,11 +91,11 @@ export class TaskDetailComponent implements OnInit, OnDestroy {
     this.store.dispatch(TaskActions.loadTask({ id }));
     this.loadComments();
     this.loadHistory();
-    this.signalR.joinTaskGroup(id).catch(e => console.warn('SignalR group join failed', e));
+    this.signalR.joinTaskGroup(id);
   }
 
   private leaveGroup(): void {
-    this.signalR.leaveTaskGroup(this.taskId).catch(e => console.warn('SignalR leave failed', e));
+    this.signalR.leaveTaskGroup(this.taskId);
 
   }
 

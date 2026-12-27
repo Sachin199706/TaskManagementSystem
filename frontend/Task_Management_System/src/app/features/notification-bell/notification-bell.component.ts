@@ -1,6 +1,7 @@
 import { Component, ElementRef, HostListener, inject } from '@angular/core';
 import { INotification, SignalRService } from '../../core/services/signal-r.service';
 import { CommonModule } from '@angular/common';
+import { Router } from '@angular/router';
 
 @Component({
   selector: 'app-notification-bell',
@@ -11,6 +12,7 @@ import { CommonModule } from '@angular/common';
 })
 export class NotificationBellComponent {
   signalR: SignalRService = inject(SignalRService);
+  private router = inject(Router);
   private el: ElementRef = inject(ElementRef);
   open: boolean = false;
 
@@ -26,7 +28,7 @@ export class NotificationBellComponent {
   onNotifClick(aobjNotification: INotification) {
     this.signalR.markRead(aobjNotification.id)
     this.open = false;
-
+    if (aobjNotification.taskId) this.router.navigate(['/tasks', aobjNotification.taskId]);
   }
 
   getIcon(type: string): string {
@@ -35,6 +37,8 @@ export class NotificationBellComponent {
       StatusChanged: 'fa-solid fa-arrows-rotate',
       Assigned: 'fa-solid fa-user',
       Comment: 'fa-solid fa-comment',
+      Updated: 'fa-solid fa-pen',
+      Deleted: 'fa-solid fa-trash',
       AdminAlert: 'fa-solid fa-bell'
     };
 

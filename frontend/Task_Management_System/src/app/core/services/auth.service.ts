@@ -2,7 +2,7 @@ import { Injectable, signal } from '@angular/core';
 import { environment } from '../../../environments/environment';
 import { HttpClient, HttpErrorResponse } from '@angular/common/http';
 import { Router } from '@angular/router';
-import { catchError, finalize, Observable, shareReplay, tap, throwError } from 'rxjs';
+import { catchError, finalize, firstValueFrom, Observable, shareReplay, tap, throwError } from 'rxjs';
 
 export interface AuthResponse {
   accessToken: string;
@@ -79,6 +79,19 @@ export class AuthService {
   
   getAccessToken(): string|null{
     return this.iobjCurrentUser()?.accessToken ?? null;
+  }
+
+  /** For SignalR, which does not go through the interceptor. Refreshes a token that is about to expire. */
+  async getValidAccessToken(): Promise<string> {
+    const token = this.getAccessToken();
+    if (!token) return '';
+    try {
+      const payload = token.split('.')[1].replace(/-/g, '+').replace(/_/g, '/');
+      if (JSON.parse(atob(payload)).exp * 1000 > Date.now() + 30_000) return token;
+    } catch {
+      // Not a readable token, so get a new one
+    }
+    return (await firstValueFrom(this.refreshToken())).accessToken;
   }
 
 //#endregion
