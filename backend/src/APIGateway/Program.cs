@@ -77,3 +77,5 @@ app.UseAuthorization();
 app.UseRateLimiter();
 await app.UseOcelot();
 app.Run();
+
+public partial class Program;
