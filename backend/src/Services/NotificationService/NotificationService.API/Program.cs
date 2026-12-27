@@ -7,6 +7,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.IdentityModel.Tokens;
 using NotificationService.API.Consumers;
 using NotificationService.API.Data;
+using NotificationService.API.Emails;
 using NotificationService.API.Hubs;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -16,7 +17,19 @@ builder.Services.AddDbContext<NotificationDbContext>(options =>
 builder.Services.AddMassTransit(bus =>
 {
     bus.AddConsumer<TaskActivityConsumer>();
+    bus.AddConsumer<SendEmailConsumer>();
+    bus.AddConsumer<SendEmailFailedConsumer>();
     bus.UsingConfiguredRabbitMq(builder.Configuration);
+});
+builder.Services.AddOptions<EmailOptions>().Bind(builder.Configuration.GetSection("SendGrid"))
+    .Validate(o => !o.Enabled || !string.IsNullOrWhiteSpace(o.From), "SendGrid:From is not set. See the README.")
+    .ValidateOnStart();
+builder.Services.AddHttpClient<IEmailSender, SendGridEmailSender>();
+builder.Services.AddHttpClient<UserContacts>(client =>
+{
+    client.BaseAddress = new Uri(builder.Configuration["Services:UserService"]
+        ?? throw new InvalidOperationException("Services:UserService is not set."));
+    client.Timeout = TimeSpan.FromSeconds(5);
 });
 builder.Services.AddControllers();
 builder.Services.AddSignalR();

@@ -1,5 +1,8 @@
+using System.Collections.Concurrent;
 using System.IdentityModel.Tokens.Jwt;
+using System.Net;
 using System.Net.Http.Headers;
+using System.Net.Http.Json;
 using System.Security.Claims;
 using System.Text;
 using MassTransit;
@@ -18,6 +21,9 @@ namespace NotificationService.IntegrationTests;
 /// <summary>Runs the real API with SQLite and an in-memory message bus.</summary>
 public class NotificationServiceFactory : WebApplicationFactory<Program>
 {
+    /// <summary>Set before the first use, to turn emails on.</summary>
+    public StubHttp? Http { get; init; }
+
     private const string Key = "test-only-key-that-is-at-least-32-characters";
     private readonly string _database = $"DataSource=file:{Guid.NewGuid()}?mode=memory&cache=shared";
     private readonly SqliteConnection _keepAlive;
@@ -32,11 +38,20 @@ public class NotificationServiceFactory : WebApplicationFactory<Program>
     {
         builder.UseEnvironment("Testing");
         builder.UseSetting("Jwt:Key", Key);
+        if (Http is not null)
+        {
+            builder.UseSetting("SendGrid:ApiKey", "test-key");
+            builder.UseSetting("SendGrid:From", "tasks@example.com");
+        }
         builder.ConfigureServices(services =>
         {
             services.RemoveAll<DbContextOptions<NotificationDbContext>>();
             services.AddDbContext<NotificationDbContext>(o => o.UseSqlite(_database));
-            services.AddMassTransitTestHarness();
+            // The default gives up after about a second of silence, which a slow start can exceed
+            services.AddMassTransitTestHarness(bus =>
+                bus.SetTestTimeouts(testInactivityTimeout: TimeSpan.FromSeconds(15)));
+            if (Http is not null)
+                services.ConfigureHttpClientDefaults(c => c.ConfigurePrimaryHttpMessageHandler(() => Http));
         });
     }
 
@@ -72,4 +87,32 @@ public class NotificationServiceFactory : WebApplicationFactory<Program>
         base.Dispose(disposing);
         if (disposing) _keepAlive.Dispose();
     }
+}
+
+/// <summary>Stands in for the User service, where user 4 is deactivated, and for SendGrid.</summary>
+public class StubHttp : HttpMessageHandler
+{
+    public ConcurrentQueue<string> Emails { get; } = [];
+    public HttpStatusCode SendGridAnswer { get; set; } = HttpStatusCode.Accepted;
+
+    protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
+    {
+        var path = request.RequestUri!.AbsolutePath;
+        if (path == "/v3/mail/send")
+        {
+            Emails.Enqueue(await request.Content!.ReadAsStringAsync(ct));
+            return new HttpResponseMessage(SendGridAnswer) { Content = new StringContent("") };
+        }
+
+        var token = new JwtSecurityTokenHandler().ReadJwtToken(request.Headers.Authorization!.Parameter);
+        if (token.Claims.Single(c => c.Type == "Role").Value != "Service")
+            return new HttpResponseMessage(HttpStatusCode.Forbidden);
+        var id = path.Split('/')[3];
+        return id == "4"
+            ? new HttpResponseMessage(HttpStatusCode.NotFound)
+            : new HttpResponseMessage { Content = JsonContent.Create(new { email = $"user{id}@example.com", displayName = $"User <{id}>" }) };
+    }
+
+    // The client factory would otherwise dispose the shared stub
+    protected override void Dispose(bool disposing) { }
 }

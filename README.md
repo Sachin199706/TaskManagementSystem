@@ -12,7 +12,13 @@ The full design is in `ProjectInfo/TaskManagement_Architecture.docx`.
 | Notification service (bell, live updates) | http://localhost:5003 | Ready |
 
 The Task service tells the Notification service what happened through RabbitMQ. If RabbitMQ is down, tasks
-still work and the notifications arrive once it is back. Emails are not built yet.
+still work and the notifications arrive once it is back.
+
+Three more parts are optional. Without them everything else works:
+
+- **Redis** keeps task pages and search results for up to a minute, or until any task changes.
+- **Elasticsearch** searches descriptions as well as titles and allows small typos. Without it, only titles are searched.
+- **SendGrid** emails people about new subtasks, assignments, status changes and comments.
 
 ## First-time setup
 
@@ -21,6 +27,14 @@ RabbitMQ on `localhost`. With Docker, this starts RabbitMQ:
 
 ```powershell
 docker run -d --name rabbitmq -p 5672:5672 -p 15672:15672 rabbitmq:3-management
+```
+
+And these start the optional Redis and Elasticsearch, for use on your own machine only, because they have
+no password:
+
+```powershell
+docker run -d --name redis -p 127.0.0.1:6379:6379 redis:7-alpine
+docker run -d --name elasticsearch -p 127.0.0.1:9200:9200 -e discovery.type=single-node -e xpack.security.enabled=false -e ES_JAVA_OPTS="-Xms512m -Xmx512m" elasticsearch:8.17.0
 ```
 
 Each service has its own database, set by `ConnectionStrings:Database` in its `appsettings.json`.
@@ -36,8 +50,20 @@ dotnet user-secrets set "Jwt:Key" $key --project backend/src/Services/UserServic
 dotnet user-secrets set "SeedAdmin:Password" "<choose a password>" --project backend/src/Services/UserService/UserService.API
 ```
 
+To send emails, create a SendGrid account, verify a sender address there, and set these two. Without the
+key, no emails are sent.
+
+```powershell
+dotnet user-secrets set "SendGrid:ApiKey" "<your key>" --project backend/src/Services/NotificationService/NotificationService.API
+dotnet user-secrets set "SendGrid:From" "<your verified address>" --project backend/src/Services/NotificationService/NotificationService.API
+```
+
+For a SendGrid account in the EU region, also set `SendGrid:Host` to `https://api.eu.sendgrid.com`.
+Set `App:Url` in the Notification service to the address of the Angular app, which the links in emails use.
+
 Outside development, set the environment variable `Jwt__Key` to the same value for all of them, and
-`RabbitMQ__Host`, `RabbitMQ__Username` and `RabbitMQ__Password` for a broker of your own.
+`RabbitMQ__Host`, `RabbitMQ__Username` and `RabbitMQ__Password` for a broker of your own. The Task service
+also takes `Redis__ConnectionString` and `Elasticsearch__Url`.
 
 ## Run
 

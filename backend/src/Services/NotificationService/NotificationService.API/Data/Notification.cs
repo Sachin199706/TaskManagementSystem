@@ -1,5 +1,7 @@
 namespace NotificationService.API.Data;
 
+public enum EmailStatus { Pending, Sent, Failed }
+
 public class Notification
 {
     public int Id { get; set; }
@@ -14,6 +16,9 @@ public class Notification
     public int? TaskId { get; set; }
     public DateTime CreatedAt { get; set; }
     public bool IsRead { get; set; }
+
+    /// <summary>Empty when no email is meant to go out for this notification.</summary>
+    public EmailStatus? EmailStatus { get; set; }
 
     public NotificationDto ToDto() => new(Id, Type, Message, TaskId, CreatedAt, IsRead);
 }

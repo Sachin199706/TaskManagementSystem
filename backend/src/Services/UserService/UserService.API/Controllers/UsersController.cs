@@ -27,6 +27,12 @@ public class UsersController(ISender sender) : ControllerBase
     public async Task<ActionResult<UserSummaryDto>> GetById(int id, CancellationToken ct) =>
         Ok(await sender.Send(new GetActiveUserQuery(id), ct));
 
+    /// <summary>For the Notification service, which signs its own token. No person has the Service role.</summary>
+    [HttpGet("{id:int}/contact")]
+    [Authorize(Roles = "Service")]
+    public async Task<ActionResult<UserContactDto>> GetContact(int id, CancellationToken ct) =>
+        Ok(await sender.Send(new GetUserContactQuery(id), ct));
+
     [HttpPut("{id:int}/role")]
     [Authorize(Roles = "Admin")]
     public async Task<IActionResult> ChangeRole(int id, ChangeRoleRequest request, CancellationToken ct)

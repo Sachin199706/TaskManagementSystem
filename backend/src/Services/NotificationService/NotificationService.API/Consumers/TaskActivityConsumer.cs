@@ -3,22 +3,35 @@ using BuildingBlocks.Messaging;
 using MassTransit;
 using Microsoft.AspNetCore.SignalR;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Options;
 using NotificationService.API.Data;
+using NotificationService.API.Emails;
 using NotificationService.API.Hubs;
 
 namespace NotificationService.API.Consumers;
 
-public partial class TaskActivityConsumer(NotificationDbContext db, IHubContext<NotificationHub> hub)
+public partial class TaskActivityConsumer(
+    NotificationDbContext db, IHubContext<NotificationHub> hub, IOptions<EmailOptions> emails)
     : IConsumer<TaskActivity>
 {
+    private static readonly string[] EmailedTypes =
+        [TaskActivityType.Created, TaskActivityType.Assigned, TaskActivityType.StatusChanged, TaskActivityType.Comment];
+
     public async Task Consume(ConsumeContext<TaskActivity> context)
     {
         var activity = context.Message;
         var ct = context.CancellationToken;
         var messageId = context.MessageId ?? throw new InvalidOperationException("The message has no id.");
-        if (await db.Notifications.AnyAsync(n => n.MessageId == messageId, ct)) return;
+        var stored = await db.Notifications.Where(n => n.MessageId == messageId).ToListAsync(ct);
+        if (stored.Count > 0)
+        {
+            // A second delivery: the first one may have stopped before it queued the emails
+            await QueueEmails(stored);
+            return;
+        }
 
         var now = DateTime.UtcNow;
+        var sendEmails = emails.Value.Enabled && EmailedTypes.Contains(activity.Type);
         var notifications = activity.RecipientIds.Select(userId => new Notification
         {
             MessageId = messageId,
@@ -26,10 +39,12 @@ public partial class TaskActivityConsumer(NotificationDbContext db, IHubContext<
             Type = activity.Type,
             Message = Describe(activity, userId),
             TaskId = activity.Type == TaskActivityType.Deleted ? null : activity.TaskId,
-            CreatedAt = now
+            CreatedAt = now,
+            EmailStatus = sendEmails ? EmailStatus.Pending : null
         }).ToList();
         db.Notifications.AddRange(notifications);
         await db.SaveChangesAsync(ct);
+        await QueueEmails(notifications);
 
         foreach (var n in notifications)
             await hub.Clients.User(n.UserId.ToString()).SendAsync("Notification", n.ToDto(), ct);
@@ -40,6 +55,12 @@ public partial class TaskActivityConsumer(NotificationDbContext db, IHubContext<
 
         await hub.Clients.Group(NotificationHub.TaskGroup(activity.TaskId))
             .SendAsync("TaskChanged", activity.TaskId, ct);
+
+        async Task QueueEmails(IEnumerable<Notification> list)
+        {
+            foreach (var n in list.Where(n => n.EmailStatus == EmailStatus.Pending))
+                await context.Publish(new SendEmail(n.Id), ct);
+        }
     }
 
     private static string Describe(TaskActivity a, int recipientId) => a.Type switch

@@ -9,11 +9,13 @@ using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Caching.Distributed;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.IdentityModel.Tokens;
 using TaskService.Application.Common.Interfaces;
 using TaskService.Infrastructure.Data;
+using TaskService.Infrastructure.Search;
 
 namespace TaskService.IntegrationTests;
 
@@ -31,6 +33,8 @@ public class TaskServiceFactory : WebApplicationFactory<Program>
         builder.UseSetting("Services:UserService", "http://localhost:1");
         builder.UseSetting("Services:NotificationService", "http://localhost:1");
         builder.UseSetting("RabbitMQ:Host", "rabbitmq.invalid");
+        builder.UseSetting("Redis:ConnectionString", "localhost:1");
+        builder.UseSetting("Elasticsearch:Url", "http://localhost:1");
         builder.ConfigureServices(services =>
         {
             _connection.Open();
@@ -39,6 +43,11 @@ public class TaskServiceFactory : WebApplicationFactory<Program>
             services.RemoveAll<IUserDirectory>();
             services.AddSingleton<IUserDirectory, FakeUserDirectory>();
             services.AddMassTransitTestHarness();
+            services.RemoveAll<IDistributedCache>();
+            services.AddDistributedMemoryCache();
+            services.RemoveAll<ITaskTextSearch>();
+            services.AddSingleton<ITaskTextSearch>(TextSearch);
+            services.Remove(services.Single(s => s.ImplementationType == typeof(TaskIndexer)));
 
             // The harness publishes in memory. The outbox sender would fail here, because it needs SQL Server.
             services.Remove(services.Single(s =>
@@ -69,6 +78,16 @@ public class TaskServiceFactory : WebApplicationFactory<Program>
     {
         base.Dispose(disposing);
         if (disposing) _connection.Dispose();
+    }
+
+    public FakeTextSearch TextSearch { get; } = new();
+
+    public class FakeTextSearch : ITaskTextSearch
+    {
+        public Dictionary<string, int[]> Results { get; } = [];
+
+        public Task<IReadOnlyList<int>> FindTaskIdsAsync(string text, CancellationToken ct) =>
+            Task.FromResult<IReadOnlyList<int>>(Results.GetValueOrDefault(text, []));
     }
 
     private class FakeUserDirectory : IUserDirectory
