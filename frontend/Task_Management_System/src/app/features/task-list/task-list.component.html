@@ -7,7 +7,7 @@
 
     <!-- ── Search & Filter Bar ── -->
     <div class="filter-bar">
-        <input class="search-input" placeholder="Search tasks..." [(ngModel)]="searchTitle"
+        <input class="search-input" placeholder="Search titles and descriptions..." [(ngModel)]="searchTitle"
             (ngModelChange)="onSearchChange()" />
 
         <select class="filter-select" [(ngModel)]="filterStatus" (change)="applyFilters()">

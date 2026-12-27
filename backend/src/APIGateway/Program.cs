@@ -1,5 +1,7 @@
 
+using System.Security.Claims;
 using System.Text;
+using System.Threading.RateLimiting;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.IdentityModel.Tokens;
 using Ocelot.DependencyInjection;
@@ -48,6 +50,23 @@ builder.Services.AddCors(opts =>
         p.WithOrigins("http://localhost:4200")
          .AllowAnyHeader().AllowAnyMethod().AllowCredentials()));
 
+// Per user, because Ocelot's own limiter counted everybody together
+builder.Services.AddRateLimiter(options =>
+{
+    options.GlobalLimiter = PartitionedRateLimiter.Create<HttpContext, string>(context =>
+        context.User.FindFirstValue(ClaimTypes.NameIdentifier) is { } userId
+        && context.Request.Path.StartsWithSegments("/api/tasks")
+            ? RateLimitPartition.GetFixedWindowLimiter(userId,
+                _ => new FixedWindowRateLimiterOptions { PermitLimit = 100, Window = TimeSpan.FromMinutes(1) })
+            : RateLimitPartition.GetNoLimiter(""));
+    options.OnRejected = async (context, ct) =>
+    {
+        context.HttpContext.Response.StatusCode = StatusCodes.Status429TooManyRequests;
+        await context.HttpContext.Response.WriteAsJsonAsync(
+            new { error = "Too many requests. Please wait a minute." }, ct);
+    };
+});
+
 builder.Services.AddOcelot(builder.Configuration);
 
 var app = builder.Build();
@@ -55,5 +74,6 @@ app.UseSerilogRequestLogging();
 app.UseCors();
 app.UseAuthentication();
 app.UseAuthorization();
+app.UseRateLimiter();
 await app.UseOcelot();
 app.Run();

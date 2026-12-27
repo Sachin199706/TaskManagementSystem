@@ -43,7 +43,7 @@ export class AdminDashboardComponent implements OnInit, OnDestroy {
   }
 
   healthIcon(name: string): string {
-    const icons: Record<string, string> = { 'RabbitMQ': '🐇', 'SQL Server': '🗄️', 'Notification service': '🔔', 'User service': '👤' };
+    const icons: Record<string, string> = { 'RabbitMQ': '🐇', 'Redis': '⚡', 'Elasticsearch': '🔍', 'SQL Server': '🗄️', 'Notification service': '🔔', 'User service': '👤' };
     return icons[name] ?? '⚙️';
   }
 

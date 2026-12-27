@@ -1,9 +1,13 @@
 using MediatR;
+using TaskService.Application.Common.Behaviors;
 using TaskService.Application.Common.Interfaces;
 
 namespace TaskService.Application.Tasks.Queries;
 
-public record GetTaskByIdQuery(int Id) : IRequest<TaskDetailDto>;
+public record GetTaskByIdQuery(int Id) : IRequest<TaskDetailDto>, ICachedQuery
+{
+    public bool UseCache => true;
+}
 
 public class GetTaskByIdQueryHandler(ITaskRepository tasks) : IRequestHandler<GetTaskByIdQuery, TaskDetailDto>
 {

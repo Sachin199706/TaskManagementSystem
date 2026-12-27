@@ -13,7 +13,9 @@ using TaskService.Domain.Enums;
 
 namespace TaskService.Infrastructure.Data;
 
-public class TaskRepository(TaskDbContext db, ICurrentUser user, IPublisher publisher) : ITaskRepository
+public class TaskRepository(
+    TaskDbContext db, ICurrentUser user, IPublisher publisher, IQueryCache cache, ITaskTextSearch textSearch)
+    : ITaskRepository
 {
     private static readonly Expression<Func<TaskItem, TaskSummaryDto>> ToSummary = t =>
         new TaskSummaryDto(t.Id, t.Title, t.Priority, t.Status, t.DueDate, t.AssigneeId, t.Subtasks.Count);
@@ -62,7 +64,9 @@ public class TaskRepository(TaskDbContext db, ICurrentUser user, IPublisher publ
         if (!string.IsNullOrWhiteSpace(q.TitleContains))
         {
             var text = q.TitleContains.Trim();
-            tasks = tasks.Where(t => t.Title.Contains(text));
+            var ids = await textSearch.FindTaskIdsAsync(text, ct);
+            // The title is also searched here, for brand-new tasks and for when Elasticsearch is down
+            tasks = tasks.Where(t => t.Title.Contains(text) || ids.Contains(t.Id));
         }
 
         var total = await tasks.CountAsync(ct);
@@ -113,6 +117,7 @@ public class TaskRepository(TaskDbContext db, ICurrentUser user, IPublisher publ
         try
         {
             await db.SaveChangesAsync(ct);
+            await cache.ClearAsync();
         }
         catch (DbUpdateException)
         {
@@ -123,8 +128,11 @@ public class TaskRepository(TaskDbContext db, ICurrentUser user, IPublisher publ
         Task<bool> IsSubscribed() => db.Subscriptions.AnyAsync(s => s.TaskId == taskId && s.UserId == userId, ct);
     }
 
-    public Task UnsubscribeAsync(int taskId, int userId, CancellationToken ct) =>
-        db.Subscriptions.Where(s => s.TaskId == taskId && s.UserId == userId).ExecuteDeleteAsync(ct);
+    public async Task UnsubscribeAsync(int taskId, int userId, CancellationToken ct)
+    {
+        await db.Subscriptions.Where(s => s.TaskId == taskId && s.UserId == userId).ExecuteDeleteAsync(ct);
+        await cache.ClearAsync();
+    }
 
     public async Task<List<int>> GetFollowerIdsAsync(int taskId, CancellationToken ct)
     {
@@ -185,5 +193,6 @@ public class TaskRepository(TaskDbContext db, ICurrentUser user, IPublisher publ
 
         await db.SaveChangesAsync(ct);
         await transaction.CommitAsync(ct);
+        await cache.ClearAsync();
     }
 }

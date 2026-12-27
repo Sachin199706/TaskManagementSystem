@@ -262,9 +262,43 @@ public class TaskServiceTests : IAsyncLifetime
             .ToDictionary(i => (string)i!["name"]!, i => (bool)i!["healthy"]!);
 
         Assert.True(health["SQL Server"]);
-        Assert.Equal(4, health.Count);
+        Assert.Equal(6, health.Count);
         Assert.False(health["RabbitMQ"]);
+        Assert.False(health["Redis"]);
+        Assert.False(health["Elasticsearch"]);
         Assert.False(health["User service"]);
         Assert.False(health["Notification service"]);
+    }
+
+    [Fact]
+    public async Task Results_come_from_the_cache_until_something_changes()
+    {
+        var id = await Create(_owner, Form("Before"));
+        await Get(_owner, $"/api/tasks/{id}");
+        await Titles(_owner, "");
+
+        // A change behind the application's back shows that the answer really comes from the cache
+        using (var scope = _factory.Services.CreateScope())
+            await scope.ServiceProvider.GetRequiredService<TaskDbContext>().Tasks
+                .ExecuteUpdateAsync(s => s.SetProperty(t => t.Title, "Hidden"));
+        Assert.Equal("Before", (string)(await Get(_owner, $"/api/tasks/{id}"))["title"]!);
+        Assert.Equal(["Before"], await Titles(_owner, ""));
+        Assert.Equal(HttpStatusCode.NotFound, (await _other.GetAsync($"/api/tasks/{id}")).StatusCode);
+        Assert.Empty(await Titles(_other, ""));
+
+        (await _owner.PutAsJsonAsync($"/api/tasks/{id}", Form("After"))).EnsureSuccessStatusCode();
+        Assert.Equal("After", (string)(await Get(_owner, $"/api/tasks/{id}"))["title"]!);
+        Assert.Equal(["After"], await Titles(_owner, ""));
+    }
+
+    [Fact]
+    public async Task Text_search_adds_matches_but_never_shows_a_task_of_somebody_else()
+    {
+        var mine = await Create(_owner, Form("Mine"));
+        var notMine = await Create(_other, Form("Not mine"));
+        await Create(_owner, Form("Invoice"));
+        _factory.TextSearch.Results["Invoice"] = [mine, notMine];
+
+        Assert.Equal(["Invoice", "Mine"], await Titles(_owner, "titleContains=Invoice&sortBy=title&sortDirection=asc"));
     }
 }

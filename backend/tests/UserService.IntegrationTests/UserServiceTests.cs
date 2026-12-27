@@ -92,6 +92,18 @@ public class UserServiceTests : IAsyncLifetime
         Assert.Equal("Healthy", await _client.GetStringAsync("/health"));
 
     [Fact]
+    public async Task Email_addresses_are_not_open_to_people_not_even_admins()
+    {
+        await SignInAsAdmin();
+        Assert.Equal(HttpStatusCode.Forbidden, (await _client.GetAsync("/api/users/1/contact")).StatusCode);
+
+        _client.DefaultRequestHeaders.Authorization =
+            new AuthenticationHeaderValue("Bearer", UserServiceFactory.TokenWithRole("Service"));
+        Assert.Contains("\"displayName\"", await _client.GetStringAsync("/api/users/1/contact"));
+        Assert.Equal(HttpStatusCode.NotFound, (await _client.GetAsync("/api/users/99/contact")).StatusCode);
+    }
+
+    [Fact]
     public async Task Refresh_token_works_once()
     {
         var first = await Session(await Register("asha"));

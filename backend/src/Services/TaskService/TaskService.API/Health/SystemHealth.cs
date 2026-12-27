@@ -1,5 +1,7 @@
 using Microsoft.Extensions.Diagnostics.HealthChecks;
+using Elastic.Clients.Elasticsearch;
 using RabbitMQ.Client;
+using StackExchange.Redis;
 using TaskService.Infrastructure.Data;
 
 namespace TaskService.API.Health;
@@ -18,7 +20,9 @@ public static class SystemHealth
     {
         services.AddHttpClient<ServiceHealthClient>();
         var checks = services.AddHealthChecks().AddDbContextCheck<TaskDbContext>("SQL Server", tags: [Tag])
-            .AddCheck<RabbitMqHealthCheck>("RabbitMQ", tags: [Tag]);
+            .AddCheck<RabbitMqHealthCheck>("RabbitMQ", tags: [Tag])
+            .AddCheck<RedisHealthCheck>("Redis", tags: [Tag])
+            .AddCheck<ElasticsearchHealthCheck>("Elasticsearch", tags: [Tag]);
         AddService("User service", "Services:UserService");
         AddService("Notification service", "Services:NotificationService");
 
@@ -62,6 +66,18 @@ public class RabbitMqHealthCheck(IConfiguration configuration) : IHealthCheck
             return HealthCheckResult.Unhealthy(e.Message);
         }
     }
+}
+
+public class RedisHealthCheck(IConnectionMultiplexer redis) : IHealthCheck
+{
+    public Task<HealthCheckResult> CheckHealthAsync(HealthCheckContext context, CancellationToken ct = default) =>
+        Task.FromResult(redis.IsConnected ? HealthCheckResult.Healthy() : HealthCheckResult.Unhealthy());
+}
+
+public class ElasticsearchHealthCheck(ElasticsearchClient elastic) : IHealthCheck
+{
+    public async Task<HealthCheckResult> CheckHealthAsync(HealthCheckContext context, CancellationToken ct = default) =>
+        (await elastic.PingAsync(ct)).IsValidResponse ? HealthCheckResult.Healthy() : HealthCheckResult.Unhealthy();
 }
 
 public class ServiceHealthClient(HttpClient http)

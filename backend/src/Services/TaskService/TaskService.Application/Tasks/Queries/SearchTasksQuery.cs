@@ -1,13 +1,14 @@
 using FluentValidation;
 using MediatR;
 using TaskService.Application.Common;
+using TaskService.Application.Common.Behaviors;
 using TaskService.Application.Common.Interfaces;
 using TaskService.Application.Tasks.Sorting;
 using TaskService.Domain.Enums;
 
 namespace TaskService.Application.Tasks.Queries;
 
-public record SearchTasksQuery : IRequest<PagedResult<TaskSummaryDto>>
+public record SearchTasksQuery : IRequest<PagedResult<TaskSummaryDto>>, ICachedQuery
 {
     /// <summary>Only tasks the current user created or is assigned to. Matters for admins, who see all tasks.</summary>
     public bool Mine { get; init; }
@@ -18,11 +19,15 @@ public record SearchTasksQuery : IRequest<PagedResult<TaskSummaryDto>>
     public DateOnly? DueDateFrom { get; init; }
     public DateOnly? DueDateTo { get; init; }
     public bool? HasSubtasks { get; init; }
+    /// <summary>Text to find in the title or the description.</summary>
     public string? TitleContains { get; init; }
     public string SortBy { get; init; } = "priority";
     public string SortDirection { get; init; } = "desc";
     public int Page { get; init; } = 1;
     public int PageSize { get; init; } = 20;
+
+    /// <summary>Not for text, because Elasticsearch learns about a change a few seconds after the cache is cleared.</summary>
+    public bool UseCache => string.IsNullOrWhiteSpace(TitleContains);
 }
 
 public class SearchTasksQueryValidator : AbstractValidator<SearchTasksQuery>
