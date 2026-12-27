@@ -9,6 +9,8 @@ namespace TaskService.Application.Tasks.Queries;
 
 public record SearchTasksQuery : IRequest<PagedResult<TaskSummaryDto>>
 {
+    /// <summary>Only tasks the current user created or is assigned to. Matters for admins, who see all tasks.</summary>
+    public bool Mine { get; init; }
     public int? AssigneeId { get; init; }
     public int? CreatorId { get; init; }
     public Priority? Priority { get; init; }

@@ -13,6 +13,8 @@ public record TaskDetailDto(
     int CreatorId, int? AssigneeId, int? ParentTaskId, DateTime CreatedAt, DateTime UpdatedAt,
     List<string> Tags, bool IsSubscribed, List<TaskSummaryDto> Subtasks);
 
+public record MyTaskSummaryDto(int Total, int InProgress, int InReview, int Overdue);
+
 public record CommentDto(int Id, int TaskId, int UserId, string Content, DateTime CreatedAt);
 
 public record ChangeLogDto(

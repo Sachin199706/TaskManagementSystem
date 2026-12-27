@@ -2,7 +2,8 @@ import { CommonModule } from '@angular/common';
 import { RouterLink } from '@angular/router';
 import { Component, inject, OnDestroy, OnInit } from '@angular/core';
 import { AuthService } from '../../core/services/auth.service';
-import { TaskSummary } from '../../core/services/task.service';
+import { MyTaskSummary, TaskService, TaskSummary } from '../../core/services/task.service';
+import { SignalRService } from '../../core/services/signal-r.service';
 import { Observable, Subject, takeUntil } from 'rxjs';
 import { Store } from '@ngrx/store';
 import { isOverdue } from '../../core/date';
@@ -20,6 +21,9 @@ export class DashboradComponent implements OnInit, OnDestroy {
   myTasks: TaskSummary[] = [];
   private destroy$: Subject<void> = new Subject<void>();
   private store: Store<TaskState> = inject(Store);
+  private taskSvc = inject(TaskService);
+  private signalR = inject(SignalRService);
+  summary: MyTaskSummary | null = null;
   loading$: Observable<boolean> = this.store.select(selectTasksLoading);
 
 
@@ -28,11 +32,10 @@ export class DashboradComponent implements OnInit, OnDestroy {
   }
 
   ngOnInit(): void {
-    const userId: number | undefined = this.auth.iobjCurrentUser()?.userId;
-    this.store.dispatch(TaskActions.loadTasks(
-      {
-        criteria: { creatorId: userId, sortBy: 'priority', sortDirection: 'desc', pageSize: 20 }
-      }));
+    this.load();
+
+    // A notification usually means that one of these tasks changed
+    this.signalR.received$.pipe(takeUntil(this.destroy$)).subscribe(() => this.load());
 
     // Properly unsubscribe on destroy
     this.store.select(selectTasks)
@@ -40,6 +43,16 @@ export class DashboradComponent implements OnInit, OnDestroy {
       .subscribe(tasks => this.myTasks = tasks);
 
 
+  }
+
+  private load(): void {
+    this.store.dispatch(TaskActions.loadTasks({
+      criteria: { mine: true, sortBy: 'createdDate', sortDirection: 'desc', pageSize: 6 }
+    }));
+    this.taskSvc.getMySummary().pipe(takeUntil(this.destroy$)).subscribe({
+      next: s => this.summary = s,
+      error: err => console.warn('The task counts could not be loaded', err)
+    });
   }
 
   ngOnDestroy(): void {
@@ -56,29 +69,11 @@ export class DashboradComponent implements OnInit, OnDestroy {
     return "evening";
   }
 
-  get inProgress(): number {
-    return this.myTasks.filter(x => x.status === eTaskStatus.INPROGRESS).length;
-  }
-  get inReview(): number {
-    return this.myTasks.filter(x => x.status === eTaskStatus.REVIEW).length;
-  }
-  get overdue() {
-    return this.myTasks.filter(x => this.isOverdue(x.dueDate) && x.status !== eTaskStatus.COMPLETED && x.status !== eTaskStatus.CANCELLED).length;
-  }
   formatStatus(s: string): string {
     return s.replace(/([A-Z])/g, ' $1').trim();
   }
 
   isOverdue = isOverdue;
 
-
-}
-
-
-export enum eTaskStatus {
-  INPROGRESS = "InProgress",
-  REVIEW = "Review",
-  CANCELLED = "Cancelled",
-  COMPLETED = "Completed"
 
 }

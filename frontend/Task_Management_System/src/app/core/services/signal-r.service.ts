@@ -32,6 +32,9 @@ export class SignalRService {
   unreadCount = computed(() => this.notifications().filter(n => !n.read).length);
   connectionState = signal<string>('Disconnected');
 
+  /** Every notification that arrives live. */
+  received$ = new Subject<INotification>();
+
   /** The id of a task that someone just changed, while its page is open. */
   taskChanged$ = new Subject<number>();
 
@@ -90,6 +93,7 @@ export class SignalRService {
     if (this.notifications().some(n => n.id === notification.id)) return;
     this.notifications.update(ns => [notification, ...ns].slice(0, MAX_SHOWN));
     this.toast.info(notification.message);
+    this.received$.next(notification);
   }
 
   private onConnected(): void {

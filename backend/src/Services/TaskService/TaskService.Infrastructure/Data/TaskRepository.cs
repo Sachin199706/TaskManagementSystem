@@ -29,6 +29,12 @@ public class TaskRepository(TaskDbContext db, ICurrentUser user, IPublisher publ
             || t.Parent!.CreatorId == id || t.Parent.AssigneeId == id);
     }
 
+    private Expression<Func<TaskItem, bool>> IsMine()
+    {
+        var id = user.Id;
+        return t => t.CreatorId == id || t.AssigneeId == id;
+    }
+
     public async Task<TaskItem> GetAsync(int id, CancellationToken ct) =>
         await VisibleTasks().FirstOrDefaultAsync(t => t.Id == id, ct)
             ?? throw new NotFoundException($"Task {id} was not found.");
@@ -45,6 +51,7 @@ public class TaskRepository(TaskDbContext db, ICurrentUser user, IPublisher publ
     public async Task<PagedResult<TaskSummaryDto>> SearchAsync(SearchTasksQuery q, CancellationToken ct)
     {
         var tasks = VisibleTasks().AsNoTracking();
+        if (q.Mine) tasks = tasks.Where(IsMine());
         if (q.AssigneeId is { } assignee) tasks = tasks.Where(t => t.AssigneeId == assignee);
         if (q.CreatorId is { } creator) tasks = tasks.Where(t => t.CreatorId == creator);
         if (q.Priority is { } priority) tasks = tasks.Where(t => t.Priority == priority);
@@ -62,6 +69,17 @@ public class TaskRepository(TaskDbContext db, ICurrentUser user, IPublisher publ
         var items = await TaskSorting.Get(q.SortBy).Sort(tasks, q.SortDirection == "desc")
             .Skip((q.Page - 1) * q.PageSize).Take(q.PageSize).Select(ToSummary).ToListAsync(ct);
         return new PagedResult<TaskSummaryDto>(items, total, q.Page, q.PageSize);
+    }
+
+    public async Task<MyTaskSummaryDto> GetMySummaryAsync(DateOnly today, CancellationToken ct)
+    {
+        var mine = db.Tasks.Where(IsMine());
+        return new MyTaskSummaryDto(
+            await mine.CountAsync(ct),
+            await mine.CountAsync(t => t.Status == TaskItemStatus.InProgress, ct),
+            await mine.CountAsync(t => t.Status == TaskItemStatus.Review, ct),
+            await mine.CountAsync(t => t.DueDate < today
+                && t.Status != TaskItemStatus.Completed && t.Status != TaskItemStatus.Cancelled, ct));
     }
 
     public Task<List<TaskSummaryDto>> GetSubtasksAsync(int parentId, CancellationToken ct) =>
