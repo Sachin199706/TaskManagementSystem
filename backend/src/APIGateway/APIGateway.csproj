@@ -4,6 +4,8 @@
     <TargetFramework>net8.0</TargetFramework>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
+    <!-- Shared with UserService.API so that Jwt:Key only has to be set once -->
+    <UserSecretsId>task-management-system</UserSecretsId>
   </PropertyGroup>
 
   <ItemGroup>

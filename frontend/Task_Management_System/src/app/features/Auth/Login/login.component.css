@@ -1,0 +1,27 @@
+/* The shared card, form and button styles come from register.component.css */
+.auth-card {
+    max-width: 420px;
+}
+
+.password-wrap {
+    position: relative;
+}
+
+.password-wrap input {
+    padding-right: 42px;
+}
+
+.toggle-pwd {
+    position: absolute;
+    top: 50%;
+    right: 12px;
+    transform: translateY(-50%);
+    background: none;
+    border: none;
+    color: #64748b;
+    cursor: pointer;
+}
+
+i.logo-icon {
+    margin: 0 auto 10px;
+}

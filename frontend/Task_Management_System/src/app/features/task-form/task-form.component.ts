@@ -2,13 +2,15 @@ import { Component, inject, OnInit } from '@angular/core';
 import { FormBuilder, FormGroup, FormsModule, ReactiveFormsModule, Validators } from '@angular/forms';
 import { Store } from '@ngrx/store';
 import { TaskActions } from '../../store/task.store';
-import { ActivatedRoute, Route, Router } from '@angular/router';
+import { ActivatedRoute, Router, RouterLink } from '@angular/router';
+import { Actions, ofType } from '@ngrx/effects';
+import { take } from 'rxjs';
 import { TaskService } from '../../core/services/task.service';
 
 @Component({
   selector: 'app-task-form',
   standalone: true,
-  imports: [ReactiveFormsModule, FormsModule],
+  imports: [ReactiveFormsModule, FormsModule, RouterLink],
   templateUrl: './task-form.component.html',
   styleUrl: './task-form.component.css'
 })
@@ -33,6 +35,7 @@ export class TaskFormComponent implements OnInit {
   ];
 
   private store: Store = inject(Store);
+  private actions$ = inject(Actions);
   private router: Router = inject(Router);
   private route = inject(ActivatedRoute);
   private fb = inject(FormBuilder);
@@ -73,21 +76,35 @@ export class TaskFormComponent implements OnInit {
     const req = { ...this.form.value, tags: this.tags };
 
     if (this.isEdit && this.taskId) {
+      this.actions$.pipe(
+        ofType(TaskActions.updateTaskSuccess, TaskActions.updateTaskFailure), take(1)
+      ).subscribe(result => {
+        if (this.showFailure(result)) return;
+        this.successMsg = 'Task updated!';
+        setTimeout(() => this.router.navigate(['/tasks', this.taskId]), 1000);
+      });
       this.store.dispatch(TaskActions.updateTask({ id: this.taskId, req }));
-      this.successMsg = 'Task updated!';
-      this.loading = false;
-      setTimeout(() => this.router.navigate(['/tasks', this.taskId]), 1000);
     } else if (this.isSubtask && this.parentId) {
       this.taskSvc.addSubtask(this.parentId, req).subscribe({
         next: (t) => this.router.navigate(['/tasks', t.id]),
         error: (err) => { this.errorMsg = err.error?.error || 'Failed.'; this.loading = false; }
       });
     } else {
+      this.actions$.pipe(
+        ofType(TaskActions.createTaskSuccess, TaskActions.createTaskFailure), take(1)
+      ).subscribe(result => {
+        if (!this.showFailure(result)) this.router.navigate(['/tasks']);
+      });
       this.store.dispatch(TaskActions.createTask({ req }));
-      this.loading = false;
-      this.router.navigate(['/tasks']);
     }
 
+  }
+
+  private showFailure(result: object): boolean {
+    if (!('error' in result)) return false;
+    this.errorMsg = String(result.error);
+    this.loading = false;
+    return true;
   }
 
   invalid(astrType: string): boolean {

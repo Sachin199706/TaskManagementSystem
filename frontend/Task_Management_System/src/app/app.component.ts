@@ -1,18 +1,16 @@
 import { Component, inject, OnInit } from '@angular/core';
-import { NavigationEnd, Router, RouterOutlet } from '@angular/router';
+import { NavigationEnd, Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
 import { ToastContainerComponent } from "./shared/toast-container/toast-container.component";
 import { NotificationBellComponent } from "./features/notification-bell/notification-bell.component";
-import { LoginComponent } from "./features/Auth/Login/login.component";
 import { CommonModule } from '@angular/common';
 import { filter } from 'rxjs';
 import { AuthService } from './core/services/auth.service';
-import { OnInitEffects } from '@ngrx/effects';
 import { SignalRService } from './core/services/signal-r.service';
 
 @Component({
   selector: 'app-root',
   standalone: true,
-  imports: [RouterOutlet, ToastContainerComponent, NotificationBellComponent, CommonModule],
+  imports: [RouterOutlet, RouterLink, RouterLinkActive, ToastContainerComponent, NotificationBellComponent, CommonModule],
   templateUrl: './app.component.html',
   styleUrl: './app.component.css'
 })
@@ -61,7 +59,7 @@ export class AppComponent implements OnInit {
   }
 
   get initials(): string {
-    return this.auth.iobjCurrentUser()?.displayName || 'U'
+    return (this.auth.iobjCurrentUser()?.displayName || 'U')
       .split(' ')
       .map((n: string) => n[0])
       .join('')
@@ -69,7 +67,7 @@ export class AppComponent implements OnInit {
 
   }
   logout() {
+    this.signalR.disconnect();
     this.auth.logOut();
-    this.router.navigate(['/login']);
   }
 }

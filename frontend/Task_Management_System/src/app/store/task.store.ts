@@ -1,8 +1,8 @@
 import { createAction, createFeatureSelector, createReducer, createSelector, on, props } from "@ngrx/store";
 import { PagedResult, SearchCriteria, TaskDetail, TaskService, TaskSummary } from "../core/services/task.service";
 import { inject, Injectable } from "@angular/core";
-import { catchError, map, of, switchMap } from "rxjs";
-import { Actions } from '@ngrx/effects';
+import { catchError, concatMap, map, of, switchMap } from "rxjs";
+import { Actions, createEffect, ofType } from '@ngrx/effects';
 
 
 export interface TaskState {
@@ -44,6 +44,7 @@ export const TaskActions = {
 
     updateTask: createAction('[Tasks] Update', props<{ id: number; req: any }>()),
     updateTaskSuccess: createAction('[Tasks] Update Success', props<{ task: TaskDetail }>()),
+    updateTaskFailure: createAction('[Tasks] Update Failure', props<{ error: string }>()),
 
     changeStatus: createAction('[Tasks] Change Status',
         props<{ id: number; newStatus: string }>()),
@@ -75,6 +76,14 @@ export const taskReducer = createReducer(initialState,
 
     on(TaskActions.loadTask, s => ({ ...s, loading: true, selectedTask: null })),
     on(TaskActions.loadTaskSuccess, (s, { task }) => ({ ...s, loading: false, selectedTask: task })),
+    on(TaskActions.loadTaskFailure, (s, { error }) => ({ ...s, loading: false, error })),
+
+    on(TaskActions.updateTaskSuccess, (s, { task }) => ({
+        ...s,
+        tasks: s.tasks.map(t => t.id === task.id
+            ? { ...t, title: task.title, priority: task.priority, dueDate: task.dueDate } : t),
+        selectedTask: s.selectedTask?.id === task.id ? task : s.selectedTask
+    })),
 
     on(TaskActions.createTaskSuccess, (s, { task }) => ({
         ...s,
@@ -156,7 +165,17 @@ export class TaskEffects {
         switchMap(({ req }) =>
             this.taskSvc.create(req).pipe(
                 map(task => TaskActions.createTaskSuccess({ task })),
-                catchError(err => of(TaskActions.createTaskFailure({ error: err.message })))
+                catchError(err => of(TaskActions.createTaskFailure({ error: err.error?.error || err.message })))
+            )
+        )
+    ));
+
+    updateTask$ = createEffect(() => this.actions$.pipe(
+        ofType(TaskActions.updateTask),
+        concatMap(({ id, req }) =>
+            this.taskSvc.update(id, req).pipe(
+                map(task => TaskActions.updateTaskSuccess({ task })),
+                catchError(err => of(TaskActions.updateTaskFailure({ error: err.error?.error || err.message })))
             )
         )
     ));
@@ -188,12 +207,5 @@ export class TaskEffects {
     ));
 
     constructor() { }
-}
-function createEffect(arg0: () => any) {
-    throw new Error("Function not implemented.");
-}
-
-function ofType(loadTasks: unknown): any {
-    throw new Error("Function not implemented.");
 }
 

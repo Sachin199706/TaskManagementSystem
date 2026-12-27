@@ -2,14 +2,14 @@ import { Component, inject } from '@angular/core';
 import { FormBuilder, FormGroup, ReactiveFormsModule, Validators } from '@angular/forms';
 import { AuthService } from '../../../core/services/auth.service';
 import { SignalRService } from '../../../core/services/signal-r.service';
-import { Router } from '@angular/router';
+import { Router, RouterLink } from '@angular/router';
 
 @Component({
   selector: 'app-login',
   standalone: true,
-  imports: [ReactiveFormsModule],
+  imports: [ReactiveFormsModule, RouterLink],
   templateUrl: './login.component.html',
-  styleUrl: './login.component.css'
+  styleUrls: ['../register.component.css', './login.component.css']
 })
 export class LoginComponent {
   loading: boolean = false;
@@ -32,8 +32,8 @@ export class LoginComponent {
     this.errorMsg = '';
 
     this.auth.login(this.form.value).subscribe({
-      next: async () => {
-        await this.signalR.connect();
+      next: () => {
+        this.signalR.connect();
         this.router.navigate(['/dashboard']);
       },
       error: (err) => {

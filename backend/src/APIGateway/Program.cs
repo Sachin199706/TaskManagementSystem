@@ -23,7 +23,10 @@ builder.Configuration
     .AddEnvironmentVariables();
 
 // JWT for gateway-level auth
-var jwtKey = builder.Configuration["Jwt:Key"]!;
+var jwtKey = builder.Configuration["Jwt:Key"];
+if (jwtKey is not { Length: >= 32 })
+    throw new InvalidOperationException(
+        "Jwt:Key is not set or is shorter than 32 characters. See the README for how to create one.");
 builder.Services
     .AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
     .AddJwtBearer("Bearer", opts =>

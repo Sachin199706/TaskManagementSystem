@@ -15,7 +15,7 @@
                 <i class="fa-solid fa-chart-column nav-icon"></i>
                 @if (!sidebarCollapsed) { <span>Dashboard</span> }
             </a>
-            <a routerLink="/tasks" routerLinkActive="active" class="nav-item">
+            <a routerLink="/tasks" routerLinkActive="active" [routerLinkActiveOptions]="{ exact: true }" class="nav-item">
                 <!-- <span class="nav-icon">📋</span> -->
                 <i class="fa-solid fa-list nav-icon"></i>
                 @if (!sidebarCollapsed) { <span>My Tasks</span> }
@@ -29,7 +29,7 @@
             @if (auth.isAdmin()) {
             <div class="nav-divider"></div>
             @if (!sidebarCollapsed) { <span class="nav-section-label">Admin</span> }
-            <a routerLink="/admin" routerLinkActive="active" class="nav-item">
+            <a routerLink="/admin" routerLinkActive="active" [routerLinkActiveOptions]="{ exact: true }" class="nav-item">
                 <!-- <span class="nav-icon">🛠</span> -->
                 <i class="fa-solid fa-wrench nav-icon"></i>
                 @if (!sidebarCollapsed) { <span>Dashboard</span> }

@@ -182,7 +182,7 @@
                 <div class="history-list">
                     @for (log of history; track log.id) {
                     <div class="history-item">
-                        <div class="history-icon">{{ getChangeIcon(log.changeType) }}</div>
+                        <div class="history-icon"><i [class]="getChangeIcon(log.changeType)"></i></div>
                         <div class="history-body">
                             <span class="change-type">{{ log.changeType }}</span>
                             @if (log.oldValue || log.newValue) {

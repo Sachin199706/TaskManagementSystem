@@ -1,6 +1,15 @@
 <Solution>
+  <Folder Name="/Gateway/">
+    <Project Path="backend/src/APIGateway/APIGateway.csproj" />
+  </Folder>
   <Folder Name="/Services/" />
   <Folder Name="/Services/UserService/">
     <Project Path="backend/src/Services/UserService/UserService.API/UserService.API.csproj" />
+    <Project Path="backend/src/Services/UserService/UserService.Application/UserService.Application.csproj" />
+    <Project Path="backend/src/Services/UserService/UserService.Domain/UserService.Domain.csproj" />
+    <Project Path="backend/src/Services/UserService/UserService.Infrastructure/UserService.Infrastructure.csproj" />
+  </Folder>
+  <Folder Name="/Tests/">
+    <Project Path="backend/tests/UserService.IntegrationTests/UserService.IntegrationTests.csproj" />
   </Folder>
 </Solution>
