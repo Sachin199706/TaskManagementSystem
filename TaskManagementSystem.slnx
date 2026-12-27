@@ -22,7 +22,9 @@
     <Project Path="backend/src/Services/UserService/UserService.Infrastructure/UserService.Infrastructure.csproj" />
   </Folder>
   <Folder Name="/Tests/">
+    <Project Path="backend/tests/APIGateway.IntegrationTests/APIGateway.IntegrationTests.csproj" />
     <Project Path="backend/tests/NotificationService.IntegrationTests/NotificationService.IntegrationTests.csproj" />
+    <Project Path="backend/tests/System.IntegrationTests/System.IntegrationTests.csproj" />
     <Project Path="backend/tests/TaskService.IntegrationTests/TaskService.IntegrationTests.csproj" />
     <Project Path="backend/tests/UserService.IntegrationTests/UserService.IntegrationTests.csproj" />
   </Folder>

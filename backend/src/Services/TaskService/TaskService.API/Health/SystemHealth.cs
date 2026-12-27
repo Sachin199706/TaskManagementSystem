@@ -52,6 +52,7 @@ public class RabbitMqHealthCheck(IConfiguration configuration) : IHealthCheck
         var factory = new ConnectionFactory
         {
             HostName = configuration["RabbitMQ:Host"] ?? "localhost",
+            Port = configuration.GetValue("RabbitMQ:Port", 5672),
             UserName = configuration["RabbitMQ:Username"] ?? "guest",
             Password = configuration["RabbitMQ:Password"] ?? "guest",
             AutomaticRecoveryEnabled = false

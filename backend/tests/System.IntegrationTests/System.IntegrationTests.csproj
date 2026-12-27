@@ -1,0 +1,30 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <IsPackable>false</IsPackable>
+    <!-- Not "System...", which would hide .NET's own System namespace -->
+    <RootNamespace>WholeSystem.IntegrationTests</RootNamespace>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.AspNetCore.Mvc.Testing" Version="8.0.11" />
+    <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.11.1" />
+    <PackageReference Include="Testcontainers.MsSql" Version="4.17.0" />
+    <PackageReference Include="Testcontainers.RabbitMq" Version="4.17.0" />
+    <PackageReference Include="Testcontainers.Redis" Version="4.17.0" />
+    <PackageReference Include="xunit" Version="2.9.2" />
+    <PackageReference Include="xunit.runner.visualstudio" Version="2.8.2" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Using Include="Xunit" />
+    <!-- Each service has a class named Program, and the aliases tell them apart -->
+    <ProjectReference Include="..\..\src\Services\UserService\UserService.API\UserService.API.csproj" Aliases="UserApi" />
+    <ProjectReference Include="..\..\src\Services\TaskService\TaskService.API\TaskService.API.csproj" Aliases="TaskApi" />
+    <ProjectReference Include="..\..\src\Services\NotificationService\NotificationService.API\NotificationService.API.csproj" Aliases="NotificationApi" />
+  </ItemGroup>
+
+</Project>

@@ -10,7 +10,8 @@ public static class RabbitMqExtensions
         bus.SetKebabCaseEndpointNameFormatter();
         bus.UsingRabbitMq((context, rabbit) =>
         {
-            rabbit.Host(configuration["RabbitMQ:Host"] ?? "localhost", host =>
+            var port = ushort.Parse(configuration["RabbitMQ:Port"] ?? "5672");
+            rabbit.Host(configuration["RabbitMQ:Host"] ?? "localhost", port, "/", host =>
             {
                 host.Username(configuration["RabbitMQ:Username"] ?? "guest");
                 host.Password(configuration["RabbitMQ:Password"] ?? "guest");

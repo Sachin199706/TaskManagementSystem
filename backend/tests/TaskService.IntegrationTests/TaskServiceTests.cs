@@ -168,6 +168,7 @@ public class TaskServiceTests : IAsyncLifetime
         var grandchild = await Create(_owner, Form("Grandchild"), $"/api/tasks/{child}/subtasks");
         (await _owner.PostAsJsonAsync($"/api/tasks/{child}/comments", new { content = "Hi" })).EnsureSuccessStatusCode();
         Assert.Equal(1, (int)(await Get(_owner, $"/api/tasks/{id}"))["subtasks"]![0]!["subtaskCount"]!);
+        Assert.Equal("Child", (string)Assert.Single((await Get(_owner, $"/api/tasks/{id}/subtasks")).AsArray())!["title"]!);
 
         Assert.Equal(HttpStatusCode.Forbidden, (await _owner.DeleteAsync($"/api/tasks/{id}")).StatusCode);
         Assert.Equal(HttpStatusCode.NoContent, (await _admin.DeleteAsync($"/api/tasks/{id}")).StatusCode);

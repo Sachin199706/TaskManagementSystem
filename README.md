@@ -62,8 +62,8 @@ For a SendGrid account in the EU region, also set `SendGrid:Host` to `https://ap
 Set `App:Url` in the Notification service to the address of the Angular app, which the links in emails use.
 
 Outside development, set the environment variable `Jwt__Key` to the same value for all of them, and
-`RabbitMQ__Host`, `RabbitMQ__Username` and `RabbitMQ__Password` for a broker of your own. The Task service
-also takes `Redis__ConnectionString` and `Elasticsearch__Url`.
+`RabbitMQ__Host`, `RabbitMQ__Port`, `RabbitMQ__Username` and `RabbitMQ__Password` for a broker of your own. The
+Task service also takes `Redis__ConnectionString` and `Elasticsearch__Url`.
 
 ## Run
 
@@ -86,7 +86,12 @@ you chose. Accounts made on the Register page are always normal users. An admin 
 dotnet test backend/tests/UserService.IntegrationTests
 dotnet test backend/tests/TaskService.IntegrationTests
 dotnet test backend/tests/NotificationService.IntegrationTests
+dotnet test backend/tests/APIGateway.IntegrationTests
+dotnet test backend/tests/System.IntegrationTests
 cd frontend/Task_Management_System; npm test
 ```
+
+`System.IntegrationTests` needs Docker. It starts its own SQL Server, RabbitMQ, Redis and Elasticsearch, and removes
+them afterwards. The other tests need nothing installed.
 
 GitHub also runs all of these tests on every pull request and on every push to `main`.

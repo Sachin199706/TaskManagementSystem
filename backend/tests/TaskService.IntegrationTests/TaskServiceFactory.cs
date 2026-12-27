@@ -22,6 +22,12 @@ namespace TaskService.IntegrationTests;
 /// <summary>Runs the real API on in-memory SQLite. Users 1 to 9 exist, without calling the User service.</summary>
 public class TaskServiceFactory : WebApplicationFactory<Program>
 {
+    /// <summary>Set before the first use, to answer as the User service instead of using the made-up users.</summary>
+    public HttpMessageHandler? UserService { get; init; }
+
+    /// <summary>Set before the first use, to keep the real cache and search, whose servers never answer here.</summary>
+    public bool OptionalPartsAreDown { get; init; }
+
     private const string Key = "test-only-key-that-is-at-least-32-characters";
     private readonly DbConnection _connection = new SqliteConnection("DataSource=:memory:");
 
@@ -40,14 +46,22 @@ public class TaskServiceFactory : WebApplicationFactory<Program>
             _connection.Open();
             services.RemoveAll<DbContextOptions<TaskDbContext>>();
             services.AddDbContext<TaskDbContext>(o => o.UseSqlite(_connection));
-            services.RemoveAll<IUserDirectory>();
-            services.AddSingleton<IUserDirectory, FakeUserDirectory>();
             services.AddMassTransitTestHarness();
-            services.RemoveAll<IDistributedCache>();
-            services.AddDistributedMemoryCache();
-            services.RemoveAll<ITaskTextSearch>();
-            services.AddSingleton<ITaskTextSearch>(TextSearch);
-            services.Remove(services.Single(s => s.ImplementationType == typeof(TaskIndexer)));
+            if (UserService is not null)
+                services.ConfigureHttpClientDefaults(c => c.ConfigurePrimaryHttpMessageHandler(() => UserService));
+            else
+            {
+                services.RemoveAll<IUserDirectory>();
+                services.AddSingleton<IUserDirectory, FakeUserDirectory>();
+            }
+            if (!OptionalPartsAreDown)
+            {
+                services.RemoveAll<IDistributedCache>();
+                services.AddDistributedMemoryCache();
+                services.RemoveAll<ITaskTextSearch>();
+                services.AddSingleton<ITaskTextSearch>(TextSearch);
+                services.Remove(services.Single(s => s.ImplementationType == typeof(TaskIndexer)));
+            }
 
             // The harness publishes in memory. The outbox sender would fail here, because it needs SQL Server.
             services.Remove(services.Single(s =>
