@@ -1,3 +1,4 @@
+using MassTransit;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
 using TaskService.Domain.Entities;
@@ -13,6 +14,11 @@ public class TaskDbContext(DbContextOptions<TaskDbContext> options) : DbContext(
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
+        // Messages wait here until RabbitMQ has them
+        modelBuilder.AddInboxStateEntity();
+        modelBuilder.AddOutboxMessageEntity();
+        modelBuilder.AddOutboxStateEntity();
+
         modelBuilder.Entity<TaskItem>(e =>
         {
             e.Property(t => t.Title).HasMaxLength(200);

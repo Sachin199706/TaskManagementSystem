@@ -1,6 +1,8 @@
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json.Nodes;
+using BuildingBlocks.Messaging;
+using MassTransit.Testing;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using TaskService.Infrastructure.Data;
@@ -206,5 +208,34 @@ public class TaskServiceTests : IAsyncLifetime
         await a.SaveChangesAsync();
         taskB.Assign(3, 1);
         await Assert.ThrowsAsync<DbUpdateConcurrencyException>(() => b.SaveChangesAsync());
+    }
+
+    private TaskActivity[] Announced() => _factory.Services.GetRequiredService<ITestHarness>()
+        .Published.Select<TaskActivity>().Select(p => p.Context.Message).ToArray();
+
+    [Fact]
+    public async Task Activity_is_announced_to_followers_but_not_to_the_person_who_did_it()
+    {
+        var id = await Create(_owner, Form("Task"));
+        (await _owner.PostAsJsonAsync($"/api/tasks/{id}/assign", new { assigneeId = 2 })).EnsureSuccessStatusCode();
+        (await _admin.PostAsJsonAsync($"/api/tasks/{id}/subscribe", new { })).EnsureSuccessStatusCode();
+        (await _other.PostAsJsonAsync($"/api/tasks/{id}/comments", new { content = "Hi" })).EnsureSuccessStatusCode();
+        (await SetStatus(_other, id, "InProgress")).EnsureSuccessStatusCode();
+        await Create(_other, Form("Child"), $"/api/tasks/{id}/subtasks");
+        (await _owner.PutAsJsonAsync($"/api/tasks/{id}", Form("Renamed", "Urgent"))).EnsureSuccessStatusCode();
+        (await _admin.DeleteAsync($"/api/tasks/{id}")).EnsureSuccessStatusCode();
+
+        Assert.Equal(
+            ["TaskCreated ", "Assigned 2", "Comment 1,9", "StatusChanged 1,9", "TaskCreated 1,9", "Updated 2,9", "Deleted 1,2"],
+            Announced().Select(a => $"{a.Type} {string.Join(",", a.RecipientIds.Order())}"));
+    }
+
+    [Fact]
+    public async Task Nothing_is_announced_when_nothing_changed()
+    {
+        var id = await Create(_owner, Form("Task"));
+        (await _owner.PutAsJsonAsync($"/api/tasks/{id}", Form("Task"))).EnsureSuccessStatusCode();
+        Assert.Equal(HttpStatusCode.Conflict, (await SetStatus(_owner, id, "Completed")).StatusCode);
+        Assert.Single(Announced());
     }
 }

@@ -29,6 +29,9 @@ public interface ITaskRepository
     Task SubscribeAsync(int taskId, int userId, CancellationToken ct);
     Task UnsubscribeAsync(int taskId, int userId, CancellationToken ct);
 
+    /// <summary>The creator, the assignee and everyone who subscribed.</summary>
+    Task<List<int>> GetFollowerIdsAsync(int taskId, CancellationToken ct);
+
     Task<List<ChangeLogDto>> GetHistoryAsync(int taskId, CancellationToken ct);
     Task<PagedResult<ChangeLogDto>> GetAuditLogsAsync(GetAuditLogsQuery query, CancellationToken ct);
     void Add(TaskChangeLog log);

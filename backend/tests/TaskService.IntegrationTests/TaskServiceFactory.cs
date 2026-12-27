@@ -3,6 +3,8 @@ using System.IdentityModel.Tokens.Jwt;
 using System.Net.Http.Headers;
 using System.Security.Claims;
 using System.Text;
+using MassTransit;
+using MassTransit.EntityFrameworkCoreIntegration;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.Data.Sqlite;
@@ -32,6 +34,11 @@ public class TaskServiceFactory : WebApplicationFactory<Program>
             services.AddDbContext<TaskDbContext>(o => o.UseSqlite(_connection));
             services.RemoveAll<IUserDirectory>();
             services.AddSingleton<IUserDirectory, FakeUserDirectory>();
+            services.AddMassTransitTestHarness();
+
+            // The harness publishes in memory. The outbox sender would fail here, because it needs SQL Server.
+            services.Remove(services.Single(s =>
+                s.ImplementationType == typeof(BusOutboxDeliveryService<TaskDbContext>)));
         });
     }
 

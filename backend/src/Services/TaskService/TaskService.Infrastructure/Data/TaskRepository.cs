@@ -108,6 +108,16 @@ public class TaskRepository(TaskDbContext db, ICurrentUser user, IPublisher publ
     public Task UnsubscribeAsync(int taskId, int userId, CancellationToken ct) =>
         db.Subscriptions.Where(s => s.TaskId == taskId && s.UserId == userId).ExecuteDeleteAsync(ct);
 
+    public async Task<List<int>> GetFollowerIdsAsync(int taskId, CancellationToken ct)
+    {
+        var people = await db.Tasks.Where(t => t.Id == taskId)
+            .Select(t => new { t.CreatorId, t.AssigneeId }).SingleAsync(ct);
+        var followers = await db.Subscriptions.Where(s => s.TaskId == taskId).Select(s => s.UserId).ToListAsync(ct);
+        followers.Add(people.CreatorId);
+        if (people.AssigneeId is { } assignee) followers.Add(assignee);
+        return followers;
+    }
+
     public Task<List<ChangeLogDto>> GetHistoryAsync(int taskId, CancellationToken ct) =>
         db.ChangeLogs.Where(l => l.TaskId == taskId).OrderByDescending(l => l.Id).Select(ToLogDto).ToListAsync(ct);
 

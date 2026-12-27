@@ -1,7 +1,10 @@
-import { Injectable, signal } from '@angular/core';
+import { HttpClient } from '@angular/common/http';
+import { computed, Injectable, signal } from '@angular/core';
 import * as signalR from '@microsoft/signalr';
+import { Subject } from 'rxjs';
 import { environment } from '../../../environments/environment';
 import { AuthService } from './auth.service';
+import { ToastService } from './toast.service';
 
 export interface INotification {
   id: string;
@@ -12,60 +15,93 @@ export interface INotification {
   read: boolean;
 }
 
+/** As the API sends it. An admin alert has no id, because it is only shown live and not stored. */
+type NotificationDto = Omit<INotification, 'id'> & { id: number | null };
+
+const MAX_SHOWN = 50;
 
 @Injectable({
   providedIn: 'root'
 })
 export class SignalRService {
-  private hub!: signalR.HubConnection;
+  private readonly base = `${environment.apiUrl}/notifications`;
+  private hub?: signalR.HubConnection;
+  private openTaskId: number | null = null;
+
   notifications = signal<INotification[]>([]);
-  unreadCount = signal<number>(0);
+  unreadCount = computed(() => this.notifications().filter(n => !n.read).length);
   connectionState = signal<string>('Disconnected');
-  constructor(private auth: AuthService) { }
+
+  /** The id of a task that someone just changed, while its page is open. */
+  taskChanged$ = new Subject<number>();
+
+  constructor(private auth: AuthService, private http: HttpClient, private toast: ToastService) { }
 
   //#region Public Methods
 
   markAllRead(): void {
     this.notifications.update(ns => ns.map(n => ({ ...n, read: true })));
-    this.unreadCount.set(0);
+    this.http.put(`${this.base}/read`, {}).subscribe({ error: () => this.saveFailed() });
   }
 
   markRead(id: string): void {
-    this.notifications.update(ns =>
-      ns.map(n => n.id === id ? { ...n, read: true } : n));
-    this.unreadCount.update(c => Math.max(0, c - 1));
+    const notification = this.notifications().find(n => n.id === id);
+    if (!notification || notification.read) return;
+    this.notifications.update(ns => ns.map(n => n.id === id ? { ...n, read: true } : n));
+    if (this.isStored(id)) {
+      this.http.put(`${this.base}/${id}/read`, {}).subscribe({ error: () => this.saveFailed() });
+    }
   }
 
   clearAll(): void {
     this.notifications.set([]);
-    this.unreadCount.set(0);
+    this.http.delete(this.base).subscribe({ error: () => this.saveFailed() });
   }
 
   //#endregion
 
   //#region Private Methods
-  private addNotification(astrType: string, astrMessage: string, anumTaskID?: number): void {
-    const lobjNewNotification: INotification = {
-      id: this.generateUniqueId(),
-      type: astrType,
-      message: astrMessage,
-      taskId: anumTaskID,
-      timestamp: new Date(),
-      read: false
-    }
 
-    this.notifications.update(ns => [lobjNewNotification, ...ns].slice(0, 50)); // Keep only the latest 50 notifications
-    this.unreadCount.update(c => c + 1);
-
-
+  private toNotification(dto: NotificationDto): INotification {
+    return { ...dto, id: dto.id === null ? `live-${crypto.randomUUID()}` : String(dto.id) };
   }
 
-  private generateUniqueId(): string {
-    return crypto.randomUUID();
+  private isStored(id: string): boolean {
+    return !id.startsWith('live-');
   }
 
-  private isConnected(): boolean {
-    return this.hub && this.hub.state === signalR.HubConnectionState.Connected;
+  private saveFailed(): void {
+    this.toast.error('The notifications could not be updated.');
+  }
+
+  /** Gets what arrived while this person was away. Runs after each connect, so nothing is missed. */
+  private loadStored(): void {
+    this.http.get<NotificationDto[]>(this.base).subscribe({
+      next: stored => this.notifications.update(current =>
+        [...current.filter(n => !this.isStored(n.id)), ...stored.map(n => this.toNotification(n))]
+          .sort((a, b) => new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime())
+          .slice(0, MAX_SHOWN)),
+      error: err => console.warn('Notifications could not be loaded', err)
+    });
+  }
+
+  private receive(dto: NotificationDto): void {
+    const notification = this.toNotification(dto);
+    if (this.notifications().some(n => n.id === notification.id)) return;
+    this.notifications.update(ns => [notification, ...ns].slice(0, MAX_SHOWN));
+    this.toast.info(notification.message);
+  }
+
+  private onConnected(): void {
+    this.connectionState.set('Connected');
+    this.loadStored();
+    // The server forgets groups when the connection drops
+    if (this.openTaskId !== null) this.send('JoinTaskGroup', this.openTaskId);
+  }
+
+  private send(method: string, taskId: number): void {
+    if (this.hub?.state !== signalR.HubConnectionState.Connected) return;
+    this.hub.invoke(method, taskId).catch(e => console.warn(`SignalR ${method} failed`, e));
   }
 
   //#endregion
@@ -73,77 +109,50 @@ export class SignalRService {
   //#region SignalR Connection Methods
 
   async connect(): Promise<void> {
-    this.hub = new signalR.HubConnectionBuilder()
+    await this.disconnect();
+
+    const hub = new signalR.HubConnectionBuilder()
       .withUrl(`${environment.signalRUrl}/hubs/notifications`, {
-        accessTokenFactory: () => this.auth.getAccessToken() ?? ''
+        accessTokenFactory: () => this.auth.getValidAccessToken()
       })
       .withAutomaticReconnect([0, 2000, 5000, 10000, 30000])
       .configureLogging(signalR.LogLevel.Warning)
       .build();
+    this.hub = hub;
 
-    this.hub.onreconnecting(() => this.connectionState.set('Reconnecting'));
-    this.hub.onreconnected(() => this.connectionState.set('Connected'));
-    this.hub.onclose(() => this.connectionState.set('Disconnected'));
-
-    // Register event handlers
-    this.hub.on('TaskCreated', (payload) => this.addNotification('TaskCreated',
-      `Task "${payload.title}" was created.`, payload.taskId));
-
-    this.hub.on('TaskStatusChanged', (payload) => this.addNotification('StatusChanged',
-      `Task #${payload.taskId} moved to ${payload.newStatus}`, payload.taskId));
-
-    this.hub.on('TaskAssigned', (payload) => this.addNotification('Assigned',
-      payload.message, payload.taskId));
-
-    this.hub.on('CommentAdded', (payload) => this.addNotification('Comment',
-      `New comment on task #${payload.taskId}`, payload.taskId));
-
-    this.hub.on('AdminTaskCreated', (payload) => this.addNotification('AdminAlert',
-      `[Admin] New task created: #${payload.taskId}`, payload.taskId));
+    hub.onreconnecting(() => this.connectionState.set('Reconnecting'));
+    hub.onreconnected(() => this.onConnected());
+    hub.onclose(() => this.connectionState.set('Disconnected'));
+    hub.on('Notification', (dto: NotificationDto) => this.receive(dto));
+    hub.on('TaskChanged', (taskId: number) => this.taskChanged$.next(taskId));
 
     try {
-      await this.hub.start();
-      this.connectionState.set('Connected');
+      await hub.start();
+      this.onConnected();
     } catch (err) {
       console.error('SignalR connection failed:', err);
       this.connectionState.set('Failed');
-    }
-
-  }
-
-  async joinTaskGroup(taskId: number): Promise<void> {
-    if (this.isConnected()) {
-      await this.hub.invoke('JoinTaskGroup', taskId);
+      this.loadStored();
     }
   }
 
-  async leaveTaskGroup(taskId: number): Promise<void> {
-    if (this.isConnected()) {
-      await this.hub.invoke('LeaveTaskGroup', taskId);
-    }
+  joinTaskGroup(taskId: number): void {
+    this.openTaskId = taskId;
+    this.send('JoinTaskGroup', taskId);
   }
 
-  async joinAdminGroup(): Promise<void> {
-    if (this.isConnected()) {
-      await this.hub.invoke('JoinAdminGroup');
-    }
+  leaveTaskGroup(taskId: number): void {
+    this.openTaskId = null;
+    this.send('LeaveTaskGroup', taskId);
   }
 
+  /** Also empties the bell, so the next person on this browser does not see it. */
   async disconnect(): Promise<void> {
-    if (this.hub) {
-      await this.hub.stop();
-      this.connectionState.set('Disconnected');
-    }
+    this.notifications.set([]);
+    const hub = this.hub;
+    this.hub = undefined;
+    await hub?.stop();
   }
 
-  //#endregion  
-
-
-
-
-
-
-
-
-
+  //#endregion
 }

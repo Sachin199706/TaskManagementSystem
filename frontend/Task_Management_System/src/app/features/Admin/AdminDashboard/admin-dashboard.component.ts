@@ -22,7 +22,6 @@ export class AdminDashboardComponent implements OnInit {
   ngOnInit(): void {
     this.adminSvc.getMetrics().subscribe(m => this.metrics = m);
     this.adminSvc.getAuditLogs(1, 10).subscribe(l => this.auditLogs = l);
-    this.signalR.joinAdminGroup();
   }
 
   pct(val: number, total: number): number {

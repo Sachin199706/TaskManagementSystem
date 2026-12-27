@@ -1,6 +1,8 @@
+using BuildingBlocks.Messaging;
 using FluentValidation;
 using MediatR;
 using TaskService.Application.Common.Interfaces;
+using TaskService.Application.Tasks.Events;
 using TaskService.Domain.Entities;
 
 namespace TaskService.Application.Tasks.Commands;
@@ -36,7 +38,7 @@ public class UpdateTaskCommandValidator : AbstractValidator<UpdateTaskCommand>
     public UpdateTaskCommandValidator() => RuleFor(x => x.Input).SetValidator(new TaskInputValidator());
 }
 
-public class UpdateTaskCommandHandler(ITaskRepository tasks, ICurrentUser user)
+public class UpdateTaskCommandHandler(ITaskRepository tasks, ICurrentUser user, TaskNotifier notifier)
     : IRequestHandler<UpdateTaskCommand, TaskDetailDto>
 {
     public async Task<TaskDetailDto> Handle(UpdateTaskCommand cmd, CancellationToken ct)
@@ -45,6 +47,7 @@ public class UpdateTaskCommandHandler(ITaskRepository tasks, ICurrentUser user)
         var input = cmd.Input;
         task.Update(input.Title.Trim(), input.Description ?? "", input.DueDate, input.Priority,
             input.Tags ?? [], user.Id);
+        if (task.Events.Count > 0) await notifier.AnnounceAsync(task, TaskActivityType.Updated, ct);
         await tasks.SaveChangesAsync(ct);
         return await tasks.ToDetailAsync(task, ct);
     }
@@ -52,11 +55,13 @@ public class UpdateTaskCommandHandler(ITaskRepository tasks, ICurrentUser user)
 
 public record DeleteTaskCommand(int Id) : IRequest;
 
-public class DeleteTaskCommandHandler(ITaskRepository tasks, ICurrentUser user) : IRequestHandler<DeleteTaskCommand>
+public class DeleteTaskCommandHandler(ITaskRepository tasks, ICurrentUser user, TaskNotifier notifier)
+    : IRequestHandler<DeleteTaskCommand>
 {
     public async Task Handle(DeleteTaskCommand cmd, CancellationToken ct)
     {
         var task = await tasks.GetAsync(cmd.Id, ct);
+        await notifier.AnnounceAsync(task, TaskActivityType.Deleted, ct);
         await tasks.DeleteTreeAsync(task, user.Id, ct);
         await tasks.SaveChangesAsync(ct);
     }

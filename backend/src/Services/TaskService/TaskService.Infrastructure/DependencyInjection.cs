@@ -1,3 +1,5 @@
+using BuildingBlocks.Messaging;
+using MassTransit;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -16,6 +18,18 @@ public static class DependencyInjection
         services.AddDbContext<TaskDbContext>(options =>
             options.UseSqlServer(configuration.GetConnectionString("Database")));
         services.AddScoped<ITaskRepository, TaskRepository>();
+
+        services.AddMassTransit(bus =>
+        {
+            bus.AddEntityFrameworkOutbox<TaskDbContext>(outbox =>
+            {
+                outbox.QueryDelay = TimeSpan.FromSeconds(1);
+                outbox.UseSqlServer();
+                outbox.UseBusOutbox();
+                outbox.DisableInboxCleanupService(); // This service only sends
+            });
+            bus.UsingConfiguredRabbitMq(configuration);
+        });
 
         return services.AddHttpClient<IUserDirectory, UserDirectory>(client =>
         {
